@@ -116,7 +116,10 @@ class JobService:
         now = now or utcnow()
         result = CollectResult()
         active = [
-            s for s in self.sources if s.supports(query) and (include_undated or not s.undated)
+            s for s in self.sources
+            if s.supports(query)
+            and (include_undated or not s.undated)
+            and (s.poll_query is None or isinstance(windows, dict))
         ]
 
         def window_for(source: JobSource) -> timedelta:
@@ -124,7 +127,7 @@ class JobService:
 
         async def run(source: JobSource) -> tuple[JobSource, list[Job] | SourceError]:
             try:
-                return source, await self._fetch(source, query, window_for(source))
+                return source, await self._fetch(source, source.poll_query or query, window_for(source))
             except SourceError as exc:
                 return source, exc
 
@@ -138,7 +141,8 @@ class JobService:
             result.ok_sources.add(source.name)
             window = window_for(source)
             if isinstance(outcome, SourceJobs):
-                result.partial[source.name] = outcome.partial
+                if outcome.partial:
+                    result.partial[source.name] = outcome.partial
                 if outcome.catchup and isinstance(windows, dict):
                     window = max(window, outcome.catchup)
             for job in outcome:

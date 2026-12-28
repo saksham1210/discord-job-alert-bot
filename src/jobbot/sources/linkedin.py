@@ -8,11 +8,12 @@ from datetime import datetime, timedelta
 
 from bs4 import BeautifulSoup
 
-from ..filters import parse_experience
+from ..companies import job_in_companies
+from ..filters import is_india, location_mentions, parse_experience, role_matches
 from ..http import BlockedError, HttpClient, HttpError
 from ..models import HYBRID, ONSITE, REMOTE, Job, SearchQuery
 from ..util import clean, parse_relative_time, utcnow
-from .base import JobSource, SourceJobs
+from .base import JobSource, SourceError, SourceJobs
 
 log = logging.getLogger(__name__)
 
@@ -205,3 +206,83 @@ class LinkedInSource(JobSource):
         if exp is None:
             return replace(job, needs_detail=False)
         return replace(job, yoe_min=exp[0], yoe_max=exp[1], needs_detail=False)
+
+
+_COMPANY_LOOKBACK = timedelta(hours=24)
+_COMPANY_ALIASES = {
+    "Amazon": ("Amazon Web Services", "AWS"),
+    "Booking.com": ("Booking Holdings",),
+    "D. E. Shaw India": ("D. E. Shaw", "DE Shaw"),
+    "Eightfold AI": ("Eightfold",),
+    "JPMorgan Chase": ("JPMorgan", "J.P. Morgan"),
+    "Slice": ("slice bank",),
+}
+
+
+class LinkedInCompanySource(JobSource):
+    """A shared rotation of India employer searches for scheduled Discord watches."""
+
+    name = "linkedin_india_companies"
+    label = "LinkedIn India companies"
+    poll_query = SearchQuery(roles=("software engineer",))
+
+    def __init__(self, http: HttpClient, companies: list[str]) -> None:
+        self.http = http
+        self.companies = tuple(dict.fromkeys(companies))
+        self._next_company = 0
+
+    def supports(self, query: SearchQuery) -> bool:
+        # Explicit company watches already have their own company search.
+        return not query.companies and is_india(query.locations)
+
+    async def fetch(self, query: SearchQuery, window: timedelta) -> list[Job]:
+        now = utcnow()
+        size = len(self.companies)
+        jobs: dict[str, Job] = {}
+        completed = 0
+        unavailable = 0
+        blocked = False
+        for _ in range(min(size, MAX_COMPANY_REQUESTS)):
+            company = self.companies[self._next_company]
+            params = {
+                "keywords": f"{company} software engineer",
+                "location": "India",
+                "geoId": INDIA_GEO_ID,
+                "f_TPR": f"r{int(_COMPANY_LOOKBACK.total_seconds())}",
+                "start": "0",
+            }
+            try:
+                html = await self.http.get_text(SEARCH_URL, params=params)
+            except BlockedError:
+                # The shared HTTP client is cooling down for this host. Start here next time.
+                blocked = True
+                break
+            except HttpError as exc:
+                unavailable += 1
+                log.warning("%s: %s search failed: %s", self.name, company, exc)
+            else:
+                completed += 1
+                names = (company, *_COMPANY_ALIASES.get(company, ()))
+                for job in parse_search_html(html, now):
+                    if (
+                        job.posted_at is not None
+                        and job_in_companies(job.company, names)
+                        and location_mentions(job.location, query.locations)
+                        and role_matches(query.roles[0], job.title)
+                    ):
+                        # Keep the normal LinkedIn job identity for enrichment and deduplication.
+                        jobs.setdefault(job.job_id, job)
+            self._next_company = (self._next_company + 1) % size
+
+        if not completed and (blocked or unavailable):
+            reason = "LinkedIn blocked company searches" if blocked else "company searches failed"
+            raise SourceError(self.name, reason, blocked=blocked)
+
+        detail = ""
+        if completed < size:
+            detail = f"{completed}/{size} companies checked this poll"
+            if unavailable:
+                detail += f"; {unavailable} failed"
+            if blocked:
+                detail += "; stopped after a block"
+        return SourceJobs(list(jobs.values()), detail, catchup=_COMPANY_LOOKBACK)

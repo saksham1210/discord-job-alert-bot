@@ -40,6 +40,14 @@ def load_companies(path: str | Path) -> dict[str, list[Any]]:
         result["workday"] = list(workday)
     else:
         result["workday"] = []
+    high_compensation = data.get("india_high_compensation")
+    if isinstance(high_compensation, dict):
+        employers = high_compensation.get("companies")
+        if isinstance(employers, dict):
+            result["linkedin_india_companies"] = [
+                name.strip() for name, info in employers.items()
+                if name.strip() and isinstance(info, dict) and not info.get("board")
+            ]
     return result
 
 

@@ -929,6 +929,8 @@ def register_commands(bot: "JobBot") -> None:
             status = bot.store.status(source.name)
             if status.last_ok_at:
                 text = f"ok {format_age(status.last_ok_at, now)}"
+            elif status.partial:
+                text = "checked"
             else:
                 text = "not run yet"
             if status.consecutive_failures:

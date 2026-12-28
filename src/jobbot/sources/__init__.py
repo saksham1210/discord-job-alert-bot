@@ -6,7 +6,7 @@ from ..http import HttpClient
 from .base import FeedSource, JobSource, SourceError
 from .company_boards import AshbySource, GreenhouseSource, LeverSource, load_companies
 from .instahyre import InstahyreSource
-from .linkedin import LinkedInSource
+from .linkedin import LinkedInCompanySource, LinkedInSource
 from .remote_feeds import HimalayasSource, JobicySource, RemoteOKSource, WeWorkRemotelySource
 from .smartrecruiters import SmartRecruitersSource
 from .workday import WorkdaySource, parse_workday_board
@@ -59,4 +59,6 @@ def build_sources(
                 log.info("source %s has no companies configured, skipping", name)
                 continue
         sources.append(factory())
+        if name == "linkedin" and companies.get("linkedin_india_companies"):
+            sources.append(LinkedInCompanySource(http, companies["linkedin_india_companies"]))
     return sources

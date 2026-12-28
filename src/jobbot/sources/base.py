@@ -35,6 +35,8 @@ class JobSource(ABC):
     needs_enrich: bool = False
     # The source can search for specific companies (query.companies), so its cache key includes them.
     uses_companies: bool = False
+    # A fixed query shared across scheduled watches. These sources do not run for /jobs.
+    poll_query: SearchQuery | None = None
 
     def supports(self, query: SearchQuery) -> bool:
         return True
