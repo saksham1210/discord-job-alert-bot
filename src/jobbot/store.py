@@ -12,13 +12,13 @@ import asyncio
 import json
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Iterable, TypeVar
 
 from .companies import join_companies, split_companies
 from .emails import join_emails, split_stored
-from .models import Watch
+from .models import Job, Watch
 from .util import utcnow
 
 log = logging.getLogger(__name__)
@@ -44,6 +44,7 @@ class SourceStatus:
     last_error: str | None = None
     last_error_at: datetime | None = None
     notified: bool = False
+    partial: str | None = None
 
 
 # ------------------------------------------------------------------------ backends
@@ -87,6 +88,15 @@ class Backend(ABC):
     async def set_access_role(self, guild_id: int, role_id: int | None) -> None:
         """Saves (or with None, removes) the role that may use the bot's commands in a server."""
 
+    @abstractmethod
+    async def pending_discord(self) -> dict[int, list[Job]]: ...
+
+    @abstractmethod
+    async def enqueue_discord(self, watch_id: int, jobs: list[Job]) -> None: ...
+
+    @abstractmethod
+    async def finish_discord(self, watch: Watch, jobs: list[Job]) -> None: ...
+
     async def close(self) -> None:  # pragma: no cover - trivial
         return None
 
@@ -102,6 +112,7 @@ class MemoryBackend(Backend):
         self.baselines: set[tuple[int, str]] = set()
         self.statuses: dict[str, SourceStatus] = {}
         self.access: dict[int, int] = {}
+        self.pending: dict[tuple[int, str], Job] = {}
 
     async def load_all(self) -> dict[str, list[Any]]:
         self.ops += 1
@@ -137,6 +148,7 @@ class MemoryBackend(Backend):
         self.ops += 1
         self.watches.pop(watch_id, None)
         self.baselines = {b for b in self.baselines if b[0] != watch_id}
+        self.pending = {key: job for key, job in self.pending.items() if key[0] != watch_id}
 
     async def set_watch_enabled(self, watch_id: int, enabled: bool) -> None:
         self.ops += 1
@@ -162,6 +174,35 @@ class MemoryBackend(Backend):
         self.ops += 1
         self.seen = {k: v for k, v in self.seen.items() if v >= older_than}
 
+    async def pending_discord(self) -> dict[int, list[Job]]:
+        result: dict[int, list[Job]] = {}
+        for (watch_id, _), job in self.pending.items():
+            if watch_id in self.watches:
+                result.setdefault(watch_id, []).append(job)
+        return result
+
+    async def enqueue_discord(self, watch_id: int, jobs: list[Job]) -> None:
+        for job in jobs:
+            self.pending[(watch_id, job.uid)] = job
+
+    async def finish_discord(self, watch: Watch, jobs: list[Job]) -> None:
+        await self.insert_seen([
+            (scope, job.source, job.job_id)
+            for scope in {watch.channel_id, watch.seen_scope} for job in jobs
+        ])
+        for job in jobs:
+            self.pending.pop((watch.id, job.uid), None)
+
+
+_PENDING_SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobbot_pending_discord (
+    watch_id BIGINT NOT NULL REFERENCES jobbot_watches (id) ON DELETE CASCADE,
+    uid TEXT NOT NULL,
+    job JSONB NOT NULL,
+    queued_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (watch_id, uid)
+);
+"""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobbot_watches (
@@ -202,7 +243,8 @@ CREATE TABLE IF NOT EXISTS jobbot_source_status (
     consecutive_failures INTEGER NOT NULL DEFAULT 0,
     last_error           TEXT,
     last_error_at        TIMESTAMPTZ,
-    notified             BOOLEAN NOT NULL DEFAULT FALSE
+    notified             BOOLEAN NOT NULL DEFAULT FALSE,
+    partial              TEXT
 );
 CREATE TABLE IF NOT EXISTS jobbot_guild_settings (
     guild_id       BIGINT PRIMARY KEY,
@@ -219,6 +261,7 @@ _MIGRATE = (
     " ADD COLUMN IF NOT EXISTS notify_user_id BIGINT"
     "; CREATE TABLE IF NOT EXISTS jobbot_guild_settings"
     " (guild_id BIGINT PRIMARY KEY, access_role_id BIGINT)"
+    "; ALTER TABLE jobbot_source_status ADD COLUMN IF NOT EXISTS partial TEXT"
 )
 
 _LOAD_ALL = f"""
@@ -263,9 +306,9 @@ class PostgresBackend(Backend):
             self.ops += 1
             if not exists:
                 log.info("creating database tables")
-                await self._pool.execute(_SCHEMA)
+                await self._pool.execute(_SCHEMA + _PENDING_SCHEMA)
             else:
-                await self._pool.execute(_MIGRATE)
+                await self._pool.execute(_MIGRATE + "; " + _PENDING_SCHEMA)
             self.ops += 1
         except Exception as exc:  # noqa: BLE001 - surface any connection/setup problem clearly
             raise DatabaseError(f"cannot connect to the database: {exc}") from exc
@@ -374,20 +417,53 @@ class PostgresBackend(Backend):
         await self._run(
             lambda p: p.execute(
                 "INSERT INTO jobbot_source_status"
-                " (source, last_ok_at, consecutive_failures, last_error, last_error_at, notified)"
+                " (source, last_ok_at, consecutive_failures, last_error, last_error_at, notified, partial)"
                 " SELECT * FROM unnest($1::text[], $2::timestamptz[], $3::int[], $4::text[],"
-                " $5::timestamptz[], $6::bool[])"
+                " $5::timestamptz[], $6::bool[], $7::text[])"
                 " ON CONFLICT (source) DO UPDATE SET last_ok_at = EXCLUDED.last_ok_at,"
                 " consecutive_failures = EXCLUDED.consecutive_failures, last_error = EXCLUDED.last_error,"
-                " last_error_at = EXCLUDED.last_error_at, notified = EXCLUDED.notified",
+                " last_error_at = EXCLUDED.last_error_at, notified = EXCLUDED.notified,"
+                " partial = EXCLUDED.partial",
                 [s.source for s in statuses],
                 [s.last_ok_at for s in statuses],
                 [s.consecutive_failures for s in statuses],
                 [s.last_error for s in statuses],
                 [s.last_error_at for s in statuses],
                 [s.notified for s in statuses],
+                [s.partial for s in statuses],
             )
         )
+
+    async def pending_discord(self) -> dict[int, list[Job]]:
+        rows = await self._run(lambda p: p.fetch(
+            "SELECT watch_id, job FROM jobbot_pending_discord ORDER BY queued_at, uid"
+        ))
+        result: dict[int, list[Job]] = {}
+        for row in rows:
+            job = json.loads(row["job"])
+            job["posted_at"] = _parse_ts(job["posted_at"])
+            result.setdefault(row["watch_id"], []).append(Job(**job))
+        return result
+
+    async def enqueue_discord(self, watch_id: int, jobs: list[Job]) -> None:
+        await self._run(lambda p: p.execute(
+            "INSERT INTO jobbot_pending_discord (watch_id, uid, job)"
+            " SELECT $1::bigint, uid, job::jsonb FROM unnest($2::text[], $3::text[]) AS j(uid, job)"
+            " ON CONFLICT DO NOTHING",
+            watch_id, [j.uid for j in jobs], [json.dumps(asdict(j), default=str) for j in jobs],
+        ))
+
+    async def finish_discord(self, watch: Watch, jobs: list[Job]) -> None:
+        await self._run(lambda p: p.execute(
+            "WITH remembered AS ("
+            " INSERT INTO jobbot_seen (channel_id, source, job_id)"
+            " SELECT scope, source, job_id FROM unnest($1::bigint[]) AS scopes(scope)"
+            " CROSS JOIN unnest($2::text[], $3::text[]) AS jobs(source, job_id)"
+            " ON CONFLICT DO NOTHING)"
+            " DELETE FROM jobbot_pending_discord WHERE watch_id = $4 AND uid = ANY($5::text[])",
+            list({watch.channel_id, watch.seen_scope}), [j.source for j in jobs],
+            [j.job_id for j in jobs], watch.id, [j.uid for j in jobs],
+        ))
 
     async def prune_seen(self, older_than: datetime) -> None:
         await self._run(lambda p: p.execute("DELETE FROM jobbot_seen WHERE seen_at < $1", older_than))
@@ -608,6 +684,15 @@ class Store:
 
     def is_seen(self, channel_id: int, uid: str) -> bool:
         return (channel_id, uid) in self._seen
+
+    async def finish_discord(self, watch: Watch, jobs: list[Job]) -> None:
+        if not jobs:
+            return
+        await self.backend.finish_discord(watch, jobs)
+        now = utcnow()
+        for scope in {watch.channel_id, watch.seen_scope}:
+            for job in jobs:
+                self._seen[(scope, job.uid)] = now
 
     async def mark_seen(self, channel_id: int, uids: Iterable[str]) -> None:
         """Remember jobs. Memory is updated first so a database hiccup cannot cause a repost."""

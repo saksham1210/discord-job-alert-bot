@@ -14,7 +14,7 @@ from ..filters import parse_experience
 from ..http import BlockedError, HttpClient, HttpError
 from ..models import Job
 from ..util import clean, parse_datetime, strip_html
-from .base import FeedSource, SourceError
+from .base import FeedSource, SourceError, SourceJobs
 
 log = logging.getLogger(__name__)
 
@@ -182,7 +182,7 @@ class _BoardSource(FeedSource):
 
     async def load(self) -> list[Job]:
         jobs: list[Job] = []
-        failures = 0
+        failed_boards: list[str] = []
         for slug in self.slugs:
             try:
                 payload = await self.http.get_json(
@@ -194,12 +194,15 @@ class _BoardSource(FeedSource):
             except BlockedError:
                 raise
             except HttpError as exc:
-                failures += 1
+                failed_boards.append(slug)
                 log.warning("%s board %r skipped: %s", self.name, slug, exc)
                 continue
             jobs.extend(self.parse(slug, payload))
-        if self.slugs and failures == len(self.slugs):
+        if self.slugs and len(failed_boards) == len(self.slugs):
             raise SourceError(self.name, "every configured board failed")
+        if failed_boards:
+            return SourceJobs(jobs, "skipped boards: " + ", ".join(failed_boards[:8])
+                              + (f" (+{len(failed_boards) - 8} more)" if len(failed_boards) > 8 else ""))
         return jobs
 
 

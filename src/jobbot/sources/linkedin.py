@@ -12,7 +12,7 @@ from ..filters import parse_experience
 from ..http import BlockedError, HttpClient, HttpError
 from ..models import HYBRID, ONSITE, REMOTE, Job, SearchQuery
 from ..util import clean, parse_relative_time, utcnow
-from .base import JobSource
+from .base import JobSource, SourceJobs
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +101,7 @@ def _company_param_sets(query: SearchQuery, base: dict[str, str]) -> list[dict[s
     return sets
 
 
-def build_param_sets(query: SearchQuery, window: timedelta) -> list[dict[str, str]]:
+def build_param_sets(query: SearchQuery, window: timedelta, *, capped: bool = True) -> list[dict[str, str]]:
     """One request per (role, place). The hour window goes to LinkedIn as f_TPR=r<seconds>.
 
     LinkedIn's logged-out search cannot filter by work type, so on-site and hybrid searches use the
@@ -134,7 +134,7 @@ def build_param_sets(query: SearchQuery, window: timedelta) -> list[dict[str, st
     for params in sets:
         if params not in unique:
             unique.append(params)
-    return unique[:MAX_REQUESTS_PER_FETCH]
+    return unique[:MAX_REQUESTS_PER_FETCH] if capped else unique
 
 
 class LinkedInSource(JobSource):
@@ -145,24 +145,46 @@ class LinkedInSource(JobSource):
 
     def __init__(self, http: HttpClient) -> None:
         self.http = http
+        self._next_search: dict[str, int] = {}
 
     async def fetch(self, query: SearchQuery, window: timedelta) -> list[Job]:
         jobs: dict[str, Job] = {}
         now = utcnow()
         blocked: BlockedError | None = None
-        for params in build_param_sets(query, window):
+        params_list = build_param_sets(query, window, capped=False)
+        cap = len(params_list) if query.companies else MAX_REQUESTS_PER_FETCH
+        rotating = len(params_list) > cap
+        key = query.cache_key
+        offset = self._next_search.get(key, 0) % max(1, len(params_list))
+        selected = (params_list[offset:] + params_list[:offset])[:cap]
+        if rotating:
+            if len(self._next_search) >= 400 and key not in self._next_search:
+                self._next_search.pop(next(iter(self._next_search)))
+            # Reserve the batch before awaiting requests, including across concurrent searches.
+            self._next_search[key] = (offset + len(selected)) % len(params_list)
+        catchup = timedelta(hours=24) if rotating else None
+        completed = 0
+        for params in selected:
+            if catchup:
+                params = {**params, "f_TPR": "r86400"}
             try:
                 # LinkedIn answers a share of guest requests with a random 429, so retry before giving up.
                 html = await self.http.get_text(SEARCH_URL, params=params, block_retries=3)
             except BlockedError as exc:
                 blocked = exc
                 break
+            completed += 1
             for job in parse_search_html(html, now):
                 jobs.setdefault(job.job_id, job)
-        if blocked and not jobs:
+        if blocked and not completed:
             raise blocked
         if blocked:
             log.warning("linkedin: blocked part-way, using %d jobs from earlier requests", len(jobs))
+        if rotating or blocked:
+            detail = f"{completed}/{len(params_list)} searches covered"
+            if blocked:
+                detail += " (blocked part-way)"
+            return SourceJobs(list(jobs.values()), detail, catchup=catchup)
         return list(jobs.values())
 
     async def enrich(self, job: Job) -> Job | None:

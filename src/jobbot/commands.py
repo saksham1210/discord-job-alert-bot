@@ -933,6 +933,8 @@ def register_commands(bot: "JobBot") -> None:
                 text = "not run yet"
             if status.consecutive_failures:
                 text += f" · {status.consecutive_failures} failed run(s): {status.last_error or 'error'}"
+            if status.partial:
+                text += f" · Partial coverage: {status.partial[:120]}"
             lines.append(f"**{source.label}**: {text}")
         lines.append(
             f"\nWatches: {len(bot.store.enabled_watches())} active of {len(bot.store.all_watches())}"

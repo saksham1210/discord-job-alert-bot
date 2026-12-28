@@ -1,6 +1,12 @@
 {
   "_comment": "Curated public career boards. Slugs: jobs.ashbyhq.com/<slug>, boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.smartrecruiters.com/<id>. Workday entries are full careers URLs (tenant.wdN.myworkdayjobs.com/site). Enable any combo via ENABLED_SOURCES. Unknown boards are skipped.",
   "ashby": [
+    "commure",
+    "ema",
+    "handshake",
+    "headout",
+    "oneapp",
+    "parspec",
     "1mind",
     "1password",
     "airbyte",

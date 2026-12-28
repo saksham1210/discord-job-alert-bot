@@ -13,7 +13,7 @@ from ..filters import parse_experience
 from ..http import BlockedError, HttpClient, HttpError
 from ..models import Job
 from ..util import clean, parse_datetime
-from .base import FeedSource, SourceError
+from .base import FeedSource, SourceError, SourceJobs
 
 log = logging.getLogger(__name__)
 
@@ -109,16 +109,19 @@ class SmartRecruitersSource(FeedSource):
 
     async def load(self) -> list[Job]:
         jobs: list[Job] = []
-        failures = 0
+        failed_boards: list[str] = []
         for slug in self.slugs:
             try:
                 jobs.extend(await self._fetch_board(slug))
             except BlockedError:
                 raise
             except HttpError as exc:
-                failures += 1
+                failed_boards.append(slug)
                 log.warning("smartrecruiters board %r skipped: %s", slug, exc)
                 continue
-        if self.slugs and failures == len(self.slugs):
+        if self.slugs and len(failed_boards) == len(self.slugs):
             raise SourceError(self.name, "every configured board failed")
+        if failed_boards:
+            return SourceJobs(jobs, "skipped boards: " + ", ".join(failed_boards[:8])
+                              + (f" (+{len(failed_boards) - 8} more)" if len(failed_boards) > 8 else ""))
         return jobs

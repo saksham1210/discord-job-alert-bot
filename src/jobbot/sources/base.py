@@ -17,6 +17,15 @@ class SourceError(Exception):
         self.blocked = blocked
 
 
+class SourceJobs(list[Job]):
+    """Usable results from a source that only covered part of a search."""
+
+    def __init__(self, jobs: list[Job], partial: str, *, catchup: timedelta | None = None) -> None:
+        super().__init__(jobs)
+        self.partial = partial
+        self.catchup = catchup
+
+
 class JobSource(ABC):
     name: str = ""
     label: str = ""

@@ -44,6 +44,8 @@ class RunReport:
     baselined: int = 0
     errors: dict[str, str] = field(default_factory=dict)
     db_ops: int = 0
+    partial: dict[str, set[str]] = field(default_factory=dict)
+    pending_discord: int = 0
 
 
 def window_for(last_ok: datetime | None, now: datetime) -> timedelta:
@@ -99,6 +101,18 @@ class Poller:
             return False
         return True
 
+    async def _deliver(self, watch: Watch, jobs: list[Job], report: RunReport) -> set[str]:
+        already_posted = [j for j in jobs if self.store.is_seen(watch.channel_id, j.uid)]
+        to_post = [j for j in jobs if not self.store.is_seen(watch.channel_id, j.uid)]
+        result = await self.publisher.post_jobs(watch, to_post) if to_post else False
+        posted = to_post if result is True else result or []
+        completed = already_posted + posted
+        await self.store.finish_discord(watch, completed)
+        report.posted += len(posted)
+        if watch.delivers_by_email:
+            self._queue_email(watch, completed)
+        return {j.uid for j in completed}
+
     async def run_once(self) -> RunReport:
         report = RunReport()
         ops_before = self.store.ops
@@ -119,16 +133,26 @@ class Poller:
         collect_memo: dict[tuple[str, tuple[str, ...]], CollectResult] = {}
         enrich_memo: dict[str, Job | None] = {}
 
+        pending = await self.store.backend.pending_discord()
         for watch in watches:
             try:
+                queued = pending.get(watch.id, [])
+                if not watch.delivers_to_discord:
+                    queued = []
+                report.pending_discord += len(queued)
+                delivered = await self._deliver(watch, queued, report) if queued else set()
+                remaining = {job.uid for job in queued} - delivered
+                report.pending_discord -= len(delivered)
+                if not watch.enabled:
+                    continue
                 budget = await self._run_watch(
-                    watch, windows, now, budget, attempted, failed, report, collect_memo, enrich_memo
+                    watch, windows, now, budget, attempted, failed, report, collect_memo, enrich_memo, remaining
                 )
             except Exception:  # noqa: BLE001 - one broken watch must not stop the others
                 log.exception("watch %s failed", watch.id)
 
         channel_watches = [w for w in watches if not w.is_company_watch]
-        await self._update_status(attempted, failed, now, channel_watches)
+        await self._update_status(attempted, failed, now, channel_watches, report.partial)
         await self.store.prune_if_due()
         report.errors = failed
         report.db_ops = self.store.ops - ops_before
@@ -145,6 +169,7 @@ class Poller:
         report: RunReport,
         collect_memo: dict[tuple[str, tuple[str, ...]], CollectResult],
         enrich_memo: dict[str, Job | None],
+        pending: set[str],
     ) -> int:
         memo_key = (watch.query.cache_key, tuple(watch.query.companies))
         collected = collect_memo.get(memo_key)
@@ -152,6 +177,8 @@ class Poller:
             collected = await self.service.collect(watch.query, windows, now=now)
             collect_memo[memo_key] = collected
         attempted |= collected.attempted
+        for name, detail in collected.partial.items():
+            report.partial.setdefault(name, set()).add(detail)
         for name, err in collected.errors.items():
             failed[name] = str(err)
 
@@ -181,7 +208,7 @@ class Poller:
         fresh = [
             j
             for j in candidates
-            if j.source not in baselined_sources and not self.store.is_seen(scope, j.uid)
+            if j.source not in baselined_sources and j.uid not in pending and not self.store.is_seen(scope, j.uid)
         ]
         if not fresh:
             return budget
@@ -192,33 +219,25 @@ class Poller:
         )
         budget = max(0, budget - min(needing, budget))
         accepted = sort_jobs(enriched.accepted)
-        decided = [j.uid for j in accepted] + [j.uid for j in enriched.rejected]
-
+        await self.store.mark_seen(scope, [j.uid for j in enriched.rejected])
         if not accepted:
-            await self.store.mark_seen(scope, decided)
             return budget
 
-        wants_discord = watch.delivers_to_discord
-        wants_email = watch.delivers_by_email
-
-        to_post: list[Job] = []
-        if wants_discord:
-            # A company watch skips jobs its channel already got from a channel watch.
-            to_post = [j for j in accepted if not self.store.is_seen(watch.channel_id, j.uid)]
-            if to_post:
-                delivered = await self.publisher.post_jobs(watch, to_post)
-                if not delivered:
-                    # Nothing is marked and no e-mail is sent, so the retry next hour delivers both.
-                    log.warning("could not deliver jobs for watch %s; will retry next run", watch.id)
-                    return budget
-                report.posted += len(to_post)
-
-        await self.store.mark_seen(scope, decided)
-        if wants_discord and watch.is_company_watch and to_post:
-            await self.store.mark_seen(watch.channel_id, [j.uid for j in to_post])
-        if wants_email:
-            # Only after the Discord step, and from the same list: nothing is recomputed.
-            self._queue_email(watch, accepted)
+        if watch.delivers_to_discord:
+            # Record matches before Discord I/O, independently of the source look-back window.
+            try:
+                await self.store.backend.enqueue_discord(watch.id, accepted)
+            except Exception:
+                for name in collected.ok_sources:
+                    failed[name] = "could not persist pending Discord deliveries"
+                raise
+            report.pending_discord += len(accepted)
+            completed = await self._deliver(watch, accepted, report)
+            report.pending_discord -= len(completed)
+        else:
+            await self.store.mark_seen(scope, [j.uid for j in accepted])
+            if watch.delivers_by_email:
+                self._queue_email(watch, accepted)
         return budget
 
     async def _update_status(
@@ -227,11 +246,13 @@ class Poller:
         failed: dict[str, str],
         now: datetime,
         watches: list[Watch],
+        partial: dict[str, set[str]],
     ) -> None:
         if not attempted:
             return
         for name in attempted:
             status = self.store.status(name)
+            status.partial = " / ".join(sorted(partial.get(name, ())))[:600] or None
             if name in failed:
                 status.consecutive_failures += 1
                 status.last_error = failed[name][:300]
@@ -240,7 +261,8 @@ class Poller:
                     status.notified = True
                     await self._announce_outage(name, status.last_error, watches)
             else:
-                status.last_ok_at = now
+                if not status.partial:
+                    status.last_ok_at = now
                 status.consecutive_failures = 0
                 status.last_error = None
                 status.notified = False
