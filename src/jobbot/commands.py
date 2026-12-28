@@ -1,4 +1,4 @@
-"""Slash commands: /watch (configure a channel), /jobs (search now), /botstatus."""
+"""Slash commands for watches, search, manual polling and source health."""
 
 import logging
 from datetime import timedelta
@@ -918,6 +918,39 @@ def register_commands(bot: "JobBot") -> None:
                 ephemeral=private,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
+
+    @tree.command(name="pollnow", description="Run this server's active job alerts now")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
+    async def pollnow(interaction: discord.Interaction) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        report = await bot.poll_now(guild_id)
+        if report is None:
+            message = "A poll is already running or the bot is stopping. Try again shortly."
+        elif not report.watches:
+            message = "There are no active watches eligible to run in this server."
+        else:
+            message = (
+                f"Manual poll finished. Watches checked: {report.watches}. "
+                f"Jobs posted: {report.posted}. Source errors: {len(report.errors)}."
+            )
+            source = "linkedin_india_companies"
+            if source in report.errors:
+                message += "\nLinkedIn India companies: search failed or delivery could not be saved."
+            if source in report.partial:
+                coverage = " / ".join(sorted(report.partial[source]))
+                message += f"\nLinkedIn India companies: {coverage[:300]}."
+            elif source in report.attempted and source not in report.errors:
+                message += "\nLinkedIn India companies: all configured companies checked."
+            elif source not in report.attempted:
+                message += "\nThe India company rotation runs for matching India channel watches."
+            if report.pending_discord:
+                message += f"\nDiscord deliveries pending retry: {report.pending_discord}."
+        await interaction.followup.send(message, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     @tree.command(name="botstatus", description="Show source health and database usage")
     @app_commands.guild_only()

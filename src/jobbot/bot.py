@@ -12,7 +12,7 @@ from .commands import register_commands
 from .config import Settings
 from .emailer import BrevoEmailer
 from .http import HttpClient
-from .poller import Poller
+from .poller import Poller, RunReport
 from .publisher import DiscordPublisher
 from .service import JobService
 from .store import Store
@@ -44,6 +44,8 @@ class JobBot(discord.Client):
         self.search_slots = asyncio.Semaphore(2)
         self.last_poll_ok = False
         self._closing = False
+        self._poll_lock = asyncio.Lock()
+        self._manual_poll_task: asyncio.Task[RunReport] | None = None
         self._poll_loop = tasks.loop(minutes=settings.poll_interval_minutes)(self._poll)
         self._poll_loop.before_loop(self._before_poll)
         register_commands(self)
@@ -74,22 +76,44 @@ class JobBot(discord.Client):
         # Give a fresh start a moment to settle; also keeps a crash loop from hammering the sites.
         await asyncio.sleep(STARTUP_DELAY_SECONDS)
 
+    async def poll_now(self, guild_id: int) -> RunReport | None:
+        if self._closing or self._poll_lock.locked() or self._manual_poll_task is not None:
+            return None
+        task = asyncio.create_task(self._run_poll(guild_id=guild_id))
+        self._manual_poll_task = task
+        try:
+            return await task
+        finally:
+            self._manual_poll_task = None
+
     async def _poll(self) -> None:
         try:
-            report = await self.poller.run_once()
+            await self._run_poll()
         except Exception:  # noqa: BLE001 - never let the loop die
             log.exception("hourly run failed")
             self.last_poll_ok = False
             return
         self.last_poll_ok = True
+
+    async def _run_poll(self, *, guild_id: int | None = None) -> RunReport:
+        async with self._poll_lock:
+            try:
+                report = await self.poller.run_once(guild_id=guild_id)
+            except Exception:
+                if guild_id is not None:
+                    log.exception("manual poll failed")
+                raise
+        # Keep the scheduled log prefix stable for older dashboard collectors.
         log.info(
-            "run done: %d watches, %d jobs posted, %d baselined, %d source errors, %d db statements "
+            "%s done: %d watches, %d jobs posted, %d baselined, %d source errors, %d db statements "
             "(%d this session) | coverage=%s",
+            "run" if guild_id is None else "manual poll",
             report.watches, report.posted, report.baselined, len(report.errors), report.db_ops,
             self.store.ops,
             json.dumps({"partial": {name: sorted(details) for name, details in report.partial.items()},
                         "pending_discord": report.pending_discord}, separators=(",", ":")),
         )
+        return report
 
     async def _on_command_error(
         self, interaction: discord.Interaction, error: app_commands.AppCommandError
@@ -99,7 +123,9 @@ class JobBot(discord.Client):
             label = "Manage Channels" if needed == "manage_channels" else "Manage Server"
             command = interaction.command
             root = command.root_parent or command if command is not None else None
-            if root is not None and root.name == "botaccess":
+            if needed == "administrator":
+                message = "Only server administrators can run this command."
+            elif root is not None and root.name == "botaccess":
                 message = "Only people with the **Manage Server** permission can change the bot access role."
             else:
                 message = (
@@ -127,6 +153,10 @@ class JobBot(discord.Client):
         self._closing = True
         if self._poll_loop.is_running():
             self._poll_loop.cancel()
+        if self._manual_poll_task is not None:
+            task = self._manual_poll_task
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         await super().close()
         if self.emailer is not None:
             # Give a send that is already running a few seconds to finish before the process exits.

@@ -19,11 +19,10 @@ def test_commands_are_registered():
 
     async def check():
         names = {c.name for c in bot.tree.get_commands()}
-        assert names == {"watch", "companywatch", "botaccess", "jobs", "botstatus"}
+        assert names == {"watch", "companywatch", "botaccess", "jobs", "botstatus", "pollnow"}
         access = next(c for c in bot.tree.get_commands() if c.name == "botaccess")
         assert {c.name for c in access.commands} == {"set", "clear", "show"}
-        # Only /botaccess is hidden by permission; the others rely on the staff_only check so that
-        # the bot access role can see them.
+        # The watch groups stay visible to people using the bot access role.
         assert access.default_permissions is not None and access.default_permissions.manage_guild
         for name in ("watch", "companywatch"):
             group = next(c for c in bot.tree.get_commands() if c.name == name)

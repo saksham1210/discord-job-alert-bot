@@ -46,6 +46,7 @@ class RunReport:
     db_ops: int = 0
     partial: dict[str, set[str]] = field(default_factory=dict)
     pending_discord: int = 0
+    attempted: set[str] = field(default_factory=set)
 
 
 def window_for(last_ok: datetime | None, now: datetime) -> timedelta:
@@ -113,10 +114,13 @@ class Poller:
             self._queue_email(watch, completed)
         return {j.uid for j in completed}
 
-    async def run_once(self) -> RunReport:
+    async def run_once(self, *, guild_id: int | None = None) -> RunReport:
         report = RunReport()
         ops_before = self.store.ops
-        watches = [w for w in self.store.enabled_watches() if self._runnable(w)]
+        watches = [
+            w for w in self.store.enabled_watches()
+            if (guild_id is None or w.guild_id == guild_id) and self._runnable(w)
+        ]
         report.watches = len(watches)
         if not watches:
             return report
@@ -125,7 +129,7 @@ class Poller:
         windows = {
             s.name: window_for(self.store.status(s.name).last_ok_at, now) for s in self.service.sources
         }
-        attempted: set[str] = set()
+        attempted = report.attempted
         failed: dict[str, str] = {}
         budget = ENRICH_BUDGET_PER_RUN
         # Compute once per run: watches with the same search share one collect, and a job's
@@ -151,9 +155,11 @@ class Poller:
             except Exception:  # noqa: BLE001 - one broken watch must not stop the others
                 log.exception("watch %s failed", watch.id)
 
-        channel_watches = [w for w in watches if not w.is_company_watch]
-        await self._update_status(attempted, failed, now, channel_watches, report.partial)
-        await self.store.prune_if_due()
+        if guild_id is None:
+            # A server-scoped run must not advance the shared fetch window or outage counter.
+            channel_watches = [w for w in watches if not w.is_company_watch]
+            await self._update_status(attempted, failed, now, channel_watches, report.partial)
+            await self.store.prune_if_due()
         report.errors = failed
         report.db_ops = self.store.ops - ops_before
         return report
