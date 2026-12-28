@@ -241,7 +241,7 @@ class LinkedInCompanySource(JobSource):
         jobs: dict[str, Job] = {}
         completed = 0
         unavailable = 0
-        blocked = False
+        blocked: BlockedError | None = None
         for _ in range(min(size, MAX_COMPANY_REQUESTS)):
             company = self.companies[self._next_company]
             params = {
@@ -253,9 +253,9 @@ class LinkedInCompanySource(JobSource):
             }
             try:
                 html = await self.http.get_text(SEARCH_URL, params=params)
-            except BlockedError:
+            except BlockedError as exc:
                 # The shared HTTP client is cooling down for this host. Start here next time.
-                blocked = True
+                blocked = exc
                 break
             except HttpError as exc:
                 unavailable += 1
@@ -276,7 +276,8 @@ class LinkedInCompanySource(JobSource):
 
         if not completed and (blocked or unavailable):
             reason = "LinkedIn blocked company searches" if blocked else "company searches failed"
-            raise SourceError(self.name, reason, blocked=blocked)
+            raise SourceError(self.name, reason, blocked=blocked is not None,
+                              http_status=blocked.status if blocked else None)
 
         detail = ""
         if completed < size:

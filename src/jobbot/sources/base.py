@@ -11,10 +11,13 @@ from ..models import Job, SearchQuery
 class SourceError(Exception):
     """A source could not be read. `blocked` means the site refused us."""
 
-    def __init__(self, source: str, message: str, *, blocked: bool = False) -> None:
+    def __init__(
+        self, source: str, message: str, *, blocked: bool = False, http_status: int | None = None
+    ) -> None:
         super().__init__(f"{source}: {message}")
         self.source = source
         self.blocked = blocked
+        self.http_status = http_status
 
 
 class SourceJobs(list[Job]):

@@ -940,7 +940,14 @@ def register_commands(bot: "JobBot") -> None:
             )
             source = "linkedin_india_companies"
             if source in report.errors:
-                message += "\nLinkedIn India companies: search failed or delivery could not be saved."
+                failure = report.failures.get(source)
+                if failure and failure.kind == "blocked":
+                    http = f" (HTTP {failure.http_status})" if failure.http_status else ""
+                    message += f"\nLinkedIn India companies: request blocked or rate-limited{http}."
+                elif failure and failure.kind == "delivery":
+                    message += "\nLinkedIn India companies: could not save Discord deliveries."
+                else:
+                    message += "\nLinkedIn India companies: search failed."
             if source in report.partial:
                 coverage = " / ".join(sorted(report.partial[source]))
                 message += f"\nLinkedIn India companies: {coverage[:300]}."

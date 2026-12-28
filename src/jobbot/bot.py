@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from dataclasses import asdict
 
 import discord
 from discord import app_commands
@@ -110,8 +111,12 @@ class JobBot(discord.Client):
             "run" if guild_id is None else "manual poll",
             report.watches, report.posted, report.baselined, len(report.errors), report.db_ops,
             self.store.ops,
-            json.dumps({"partial": {name: sorted(details) for name, details in report.partial.items()},
-                        "pending_discord": report.pending_discord}, separators=(",", ":")),
+            json.dumps({
+                "partial": {name: sorted(details) for name, details in report.partial.items()},
+                "pending_discord": report.pending_discord,
+                "attempted": sorted(report.attempted),
+                "failed_sources": {name: asdict(failure) for name, failure in report.failures.items()},
+            }, separators=(",", ":")),
         )
         return report
 

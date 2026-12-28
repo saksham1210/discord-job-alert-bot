@@ -37,6 +37,12 @@ class Emailer(Protocol):
         """E-mail the jobs to the watch's addresses. Best effort."""
 
 
+@dataclass(frozen=True, slots=True)
+class PollFailure:
+    kind: str
+    http_status: int | None = None
+
+
 @dataclass
 class RunReport:
     watches: int = 0
@@ -47,6 +53,7 @@ class RunReport:
     partial: dict[str, set[str]] = field(default_factory=dict)
     pending_discord: int = 0
     attempted: set[str] = field(default_factory=set)
+    failures: dict[str, PollFailure] = field(default_factory=dict)
 
 
 def window_for(last_ok: datetime | None, now: datetime) -> timedelta:
@@ -187,6 +194,7 @@ class Poller:
             report.partial.setdefault(name, set()).add(detail)
         for name, err in collected.errors.items():
             failed[name] = str(err)
+            report.failures[name] = PollFailure("blocked" if err.blocked else "source", err.http_status)
 
         scope = watch.seen_scope
         # A company watch keeps only jobs from its companies. Channel watches keep everything.
@@ -236,6 +244,7 @@ class Poller:
             except Exception:
                 for name in collected.ok_sources:
                     failed[name] = "could not persist pending Discord deliveries"
+                    report.failures[name] = PollFailure("delivery")
                 raise
             report.pending_discord += len(accepted)
             completed = await self._deliver(watch, accepted, report)

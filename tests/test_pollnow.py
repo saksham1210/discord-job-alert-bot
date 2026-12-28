@@ -100,3 +100,32 @@ def test_manual_poll_and_scheduled_poll_cannot_overlap(caplog):
     logs = [record.getMessage() for record in caplog.records]
     assert any(message.startswith("manual poll done:") for message in logs)
     assert any(message.startswith("run done:") for message in logs)
+
+
+def test_poll_logs_name_blocked_sources_with_http_status(caplog):
+    import json
+
+    from jobbot.http import BlockedError
+
+    source = FakeSource(name="linkedin_india_companies")
+    poller, store, _ = setup(source)
+
+    async def blocked(*args):
+        raise BlockedError("https://example.invalid/jobs", 429, "cooling down")
+
+    source.fetch = blocked
+
+    async def check():
+        bot = JobBot(Settings(discord_token="test"), store, poller.service, HttpClient())
+        bot.poller = poller
+        await bot.poll_now(1)
+
+    with caplog.at_level("INFO"):
+        run(check())
+    message = next(line for line in caplog.messages if line.startswith("manual poll done:"))
+    coverage = json.loads(message.split(" | coverage=")[1])
+    assert coverage["attempted"] == ["linkedin_india_companies"]
+    assert coverage["failed_sources"] == {
+        "linkedin_india_companies": {"kind": "blocked", "http_status": 429},
+    }
+    assert "example.invalid" not in message

@@ -72,11 +72,11 @@ class JobService:
                 self._remember(key, None, exc, ERROR_TTL)
                 raise
             except BlockedError as exc:
-                err = SourceError(source.name, f"blocked ({exc.status})", blocked=True)
+                err = SourceError(source.name, f"blocked ({exc.status})", blocked=True, http_status=exc.status)
                 self._remember(key, None, err, ERROR_TTL)
                 raise err from exc
             except (HttpError, ValueError, KeyError, TypeError, AttributeError) as exc:
-                err = SourceError(source.name, str(exc)[:200])
+                err = SourceError(source.name, str(exc)[:200], http_status=exc.status if isinstance(exc, HttpError) else None)
                 log.warning("source %s failed: %s", source.name, exc)
                 self._remember(key, None, err, ERROR_TTL)
                 raise err from exc
