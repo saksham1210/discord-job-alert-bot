@@ -1,6 +1,12 @@
 {
   "_comment": "Curated public career boards. Slugs: jobs.ashbyhq.com/<slug>, boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.smartrecruiters.com/<id>. Workday entries are full careers URLs (tenant.wdN.myworkdayjobs.com/site). Enable any combo via ENABLED_SOURCES. Unknown boards are skipped.",
   "ashby": [
+    "commure",
+    "ema",
+    "handshake",
+    "headout",
+    "oneapp",
+    "parspec",
     "1mind",
     "1password",
     "airbyte",
@@ -146,7 +152,10 @@
     "yipitdata",
     "yugabyte",
     "zenoti",
-    "zscaler"
+    "zscaler",
+    "gleanwork",
+    "purestorage",
+    "razorpaysoftwareprivatelimited"
   ],
   "lever": [
     "aeva",
@@ -180,7 +189,11 @@
   "smartrecruiters": [
     "aristanetworks",
     "glean",
-    "Zomato1"
+    "Zomato1",
+    "Grab",
+    "LinkedIn3",
+    "PHONEPELIMITED",
+    "ServiceNow"
   ],
   "workday": [
     {
@@ -198,6 +211,670 @@
     {
       "url": "https://walmart.wd504.myworkdayjobs.com/WalmartExternal",
       "label": "Walmart Global Tech"
+    },
+    {
+      "url": "https://autodesk.wd1.myworkdayjobs.com/Ext",
+      "label": "Autodesk"
+    },
+    {
+      "url": "https://broadcom.wd1.myworkdayjobs.com/External_Career",
+      "label": "Broadcom"
+    },
+    {
+      "url": "https://expedia.wd108.myworkdayjobs.com/search",
+      "label": "Expedia Group"
+    },
+    {
+      "url": "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers",
+      "label": "Mastercard"
+    },
+    {
+      "url": "https://paypal.wd1.myworkdayjobs.com/jobs",
+      "label": "PayPal"
+    },
+    {
+      "url": "https://postman.wd108.myworkdayjobs.com/careers",
+      "label": "Postman"
+    },
+    {
+      "url": "https://qualcomm.wd12.myworkdayjobs.com/External",
+      "label": "Qualcomm"
+    },
+    {
+      "url": "https://visa.wd5.myworkdayjobs.com/Visa",
+      "label": "Visa"
+    },
+    {
+      "url": "https://workday.wd5.myworkdayjobs.com/workday",
+      "label": "Workday"
     }
-  ]
+  ],
+  "india_high_compensation": {
+    "_note": "Reference data for India software engineering roles. Figures are publicly reported annual total compensation for the stated level, or an all-level median where marked. They can include stock and bonuses; they are not advertised pay or a guaranteed offer. The careers links are for manual visits. The top-level ATS lists control polling.",
+    "companies": {
+      "Adobe": {
+        "careers": "https://careers.adobe.com/us/en/",
+        "reported_annual_total_comp_lpa": 35.6,
+        "level": "P20",
+        "salary_source": "https://www.levels.fyi/companies/adobe/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Adobe"
+        }
+      },
+      "Airbnb": {
+        "careers": "https://careers.airbnb.com/positions/",
+        "reported_annual_total_comp_lpa": 92.0,
+        "level": "G8",
+        "salary_source": "https://www.levels.fyi/companies/airbnb/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "airbnb"
+        }
+      },
+      "Amazon": {
+        "careers": "https://www.amazon.jobs/en/search?country=IND&loc_query=India",
+        "reported_annual_total_comp_lpa": 63.6,
+        "level": "L5",
+        "salary_source": "https://www.levels.fyi/companies/amazon/salaries/software-engineer/locations/india"
+      },
+      "AMD": {
+        "careers": "https://careers.amd.com/careers-home/jobs",
+        "reported_annual_total_comp_lpa": 49.0,
+        "level": "L6",
+        "salary_source": "https://www.levels.fyi/companies/amd/salaries/software-engineer/locations/india"
+      },
+      "Apple": {
+        "careers": "https://jobs.apple.com/en-in/search?location=india-INDC",
+        "reported_annual_total_comp_lpa": 74.3,
+        "level": "ICT3",
+        "salary_source": "https://www.levels.fyi/companies/apple/salaries/software-engineer/locations/india"
+      },
+      "Arcesium": {
+        "careers": "https://job-boards.greenhouse.io/arcesiumllc",
+        "reported_annual_total_comp_lpa": 38.2,
+        "level": "L2",
+        "salary_source": "https://www.levels.fyi/companies/arcesium/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "arcesiumllc"
+        }
+      },
+      "Arista Networks": {
+        "careers": "https://careers.smartrecruiters.com/AristaNetworks",
+        "reported_annual_total_comp_lpa": 40.7,
+        "level": "3L",
+        "salary_source": "https://www.levels.fyi/companies/arista-networks/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "smartrecruiters",
+          "entry": "aristanetworks"
+        }
+      },
+      "Atlassian": {
+        "careers": "https://www.atlassian.com/company/careers/all-jobs",
+        "reported_annual_total_comp_lpa": 67.9,
+        "level": "P40",
+        "salary_source": "https://www.levels.fyi/companies/atlassian/salaries/software-engineer/locations/india"
+      },
+      "Autodesk": {
+        "careers": "https://autodesk.wd1.myworkdayjobs.com/Ext",
+        "reported_annual_total_comp_lpa": 43.2,
+        "level": "Grade 10",
+        "salary_source": "https://www.levels.fyi/companies/autodesk/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Autodesk"
+        }
+      },
+      "Bloomberg": {
+        "careers": "https://careers.bloomberg.com/",
+        "reported_annual_total_comp_lpa": 41.4,
+        "level": "Software Engineer",
+        "salary_source": "https://www.levels.fyi/companies/bloomberg/salaries/software-engineer/locations/india"
+      },
+      "Booking.com": {
+        "careers": "https://careers.booking.com/",
+        "reported_annual_total_comp_lpa": 82.4,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/bookingcom/salaries/software-engineer/locations/india"
+      },
+      "Broadcom": {
+        "careers": "https://broadcom.wd1.myworkdayjobs.com/External_Career",
+        "reported_annual_total_comp_lpa": 80.7,
+        "level": "ICB 2",
+        "salary_source": "https://www.levels.fyi/companies/broadcom/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Broadcom"
+        }
+      },
+      "Cisco": {
+        "careers": "https://jobs.cisco.com/",
+        "reported_annual_total_comp_lpa": 38.4,
+        "level": "Grade 8",
+        "salary_source": "https://www.levels.fyi/companies/cisco/salaries/software-engineer/locations/india"
+      },
+      "Cloudflare": {
+        "careers": "https://job-boards.greenhouse.io/cloudflare",
+        "reported_annual_total_comp_lpa": 68.0,
+        "level": "L3",
+        "salary_source": "https://www.levels.fyi/companies/cloudflare/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "cloudflare"
+        }
+      },
+      "Cohesity": {
+        "careers": "https://www.cohesity.com/careers/open-positions/",
+        "reported_annual_total_comp_lpa": 41.4,
+        "level": "MTS3",
+        "salary_source": "https://www.levels.fyi/companies/cohesity/salaries/software-engineer/locations/india"
+      },
+      "Coinbase": {
+        "careers": "https://www.coinbase.com/careers/positions",
+        "reported_annual_total_comp_lpa": 73.0,
+        "level": "IC4",
+        "salary_source": "https://www.levels.fyi/companies/coinbase/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "coinbase"
+        }
+      },
+      "Confluent": {
+        "careers": "https://careers.confluent.io/",
+        "reported_annual_total_comp_lpa": 49.6,
+        "level": "L2",
+        "salary_source": "https://www.levels.fyi/companies/confluent/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "ashby",
+          "entry": "confluent"
+        }
+      },
+      "CRED": {
+        "careers": "https://jobs.lever.co/cred",
+        "reported_annual_total_comp_lpa": 63.0,
+        "level": "L4",
+        "salary_source": "https://www.levels.fyi/companies/cred/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "lever",
+          "entry": "cred"
+        }
+      },
+      "D. E. Shaw India": {
+        "careers": "https://www.deshawindia.com/careers",
+        "reported_annual_total_comp_lpa": 40.6,
+        "level": "Member Technical",
+        "salary_source": "https://www.levels.fyi/companies/the-d-e-shaw-group/salaries/software-engineer/locations/india"
+      },
+      "Databricks": {
+        "careers": "https://www.databricks.com/company/careers/open-positions",
+        "reported_annual_total_comp_lpa": 96.1,
+        "level": "L4",
+        "salary_source": "https://www.levels.fyi/companies/databricks/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "databricks"
+        }
+      },
+      "DoorDash": {
+        "careers": "https://job-boards.greenhouse.io/doordashindia",
+        "reported_annual_total_comp_lpa": 54.5,
+        "level": "E4",
+        "salary_source": "https://www.levels.fyi/companies/doordash/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "doordashindia"
+        }
+      },
+      "Eightfold AI": {
+        "careers": "https://app.eightfold.ai/careers?location=india",
+        "reported_annual_total_comp_lpa": 36.4,
+        "level": "Software Engineer",
+        "salary_source": "https://www.levels.fyi/companies/eightfold/salaries/software-engineer/locations/india"
+      },
+      "Elastic": {
+        "careers": "https://jobs.elastic.co/",
+        "reported_annual_total_comp_lpa": 39.1,
+        "level": "C5",
+        "salary_source": "https://www.levels.fyi/companies/elastic/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "elastic"
+        }
+      },
+      "Everpure (Pure Storage)": {
+        "careers": "https://job-boards.greenhouse.io/purestorage/",
+        "reported_annual_total_comp_lpa": 70.1,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/pure-storage/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "purestorage"
+        }
+      },
+      "Expedia Group": {
+        "careers": "https://careers.expediagroup.com/",
+        "reported_annual_total_comp_lpa": 51.3,
+        "level": "L",
+        "salary_source": "https://www.levels.fyi/companies/expedia-group/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Expedia Group"
+        }
+      },
+      "Fivetran": {
+        "careers": "https://job-boards.greenhouse.io/fivetran",
+        "reported_annual_total_comp_lpa": 43.5,
+        "level": "IC2",
+        "salary_source": "https://www.levels.fyi/companies/fivetran/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "fivetran"
+        }
+      },
+      "Flipkart": {
+        "careers": "https://www.flipkartcareers.com/",
+        "reported_annual_total_comp_lpa": 36.1,
+        "level": "SDE 2",
+        "salary_source": "https://www.levels.fyi/companies/flipkart/salaries/software-engineer/locations/india"
+      },
+      "Glean": {
+        "careers": "https://job-boards.greenhouse.io/gleanwork",
+        "reported_annual_total_comp_lpa": 102.9,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/glean/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "gleanwork"
+        }
+      },
+      "Goldman Sachs": {
+        "careers": "https://higher.gs.com/roles",
+        "reported_annual_total_comp_lpa": 39.5,
+        "level": "Associate",
+        "salary_source": "https://www.levels.fyi/companies/goldman-sachs/salaries/software-engineer/locations/india"
+      },
+      "Google": {
+        "careers": "https://www.google.com/about/careers/applications/jobs/results/?location=India",
+        "reported_annual_total_comp_lpa": 74.1,
+        "level": "L4",
+        "salary_source": "https://www.levels.fyi/companies/google/salaries/software-engineer/locations/india"
+      },
+      "Grab": {
+        "careers": "https://careers.smartrecruiters.com/Grab",
+        "reported_annual_total_comp_lpa": 55.6,
+        "level": "G4",
+        "salary_source": "https://www.levels.fyi/companies/grab/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "smartrecruiters",
+          "entry": "Grab"
+        }
+      },
+      "Groww": {
+        "careers": "https://job-boards.greenhouse.io/groww",
+        "reported_annual_total_comp_lpa": 61.6,
+        "level": "Software Engineer III",
+        "salary_source": "https://www.levels.fyi/companies/groww/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "groww"
+        }
+      },
+      "Harness": {
+        "careers": "https://job-boards.greenhouse.io/harnessinc",
+        "reported_annual_total_comp_lpa": 42.4,
+        "level": "Software Engineer II",
+        "salary_source": "https://www.levels.fyi/companies/harness/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "harnessinc"
+        }
+      },
+      "Intuit": {
+        "careers": "https://jobs.intuit.com/location/india-jobs/27595/1269750/2/00000000",
+        "reported_annual_total_comp_lpa": 46.3,
+        "level": "Software Engineer 2",
+        "salary_source": "https://www.levels.fyi/companies/intuit/salaries/software-engineer/locations/india"
+      },
+      "JPMorgan Chase": {
+        "careers": "https://careers.jpmorgan.com/global/en/home",
+        "reported_annual_total_comp_lpa": 42.0,
+        "level": "602",
+        "salary_source": "https://www.levels.fyi/companies/jpmorgan-chase/salaries/software-engineer/locations/india"
+      },
+      "LinkedIn": {
+        "careers": "https://careers.linkedin.com/",
+        "reported_annual_total_comp_lpa": 61.3,
+        "level": "IC2",
+        "salary_source": "https://www.levels.fyi/companies/linkedin/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "smartrecruiters",
+          "entry": "LinkedIn3"
+        }
+      },
+      "Mastercard": {
+        "careers": "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers",
+        "reported_annual_total_comp_lpa": 37.2,
+        "level": "L7",
+        "salary_source": "https://www.levels.fyi/companies/mastercard/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Mastercard"
+        }
+      },
+      "Meesho": {
+        "careers": "https://jobs.lever.co/meesho",
+        "reported_annual_total_comp_lpa": 39.1,
+        "level": "Software Engineer II",
+        "salary_source": "https://www.levels.fyi/companies/meesho/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "lever",
+          "entry": "meesho"
+        }
+      },
+      "Meta": {
+        "careers": "https://www.metacareers.com/jobs/",
+        "reported_annual_total_comp_lpa": 82.2,
+        "level": "E4",
+        "salary_source": "https://www.levels.fyi/companies/meta/salaries/software-engineer/locations/india"
+      },
+      "Microsoft": {
+        "careers": "https://careers.microsoft.com/v2/global/en/locations/india.html",
+        "reported_annual_total_comp_lpa": 57.7,
+        "level": "62",
+        "salary_source": "https://www.levels.fyi/companies/microsoft/salaries/software-engineer/locations/india"
+      },
+      "MongoDB": {
+        "careers": "https://www.mongodb.com/careers/jobs",
+        "reported_annual_total_comp_lpa": 56.5,
+        "level": "SE3",
+        "salary_source": "https://www.levels.fyi/companies/mongodb/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "mongodb"
+        }
+      },
+      "NetApp": {
+        "careers": "https://careers.netapp.com/",
+        "reported_annual_total_comp_lpa": 70.3,
+        "level": "MTS IV",
+        "salary_source": "https://www.levels.fyi/companies/netapp/salaries/software-engineer/locations/india"
+      },
+      "Nutanix": {
+        "careers": "https://careers.nutanix.com/en/jobs/?country=India",
+        "reported_annual_total_comp_lpa": 54.9,
+        "level": "MTS3",
+        "salary_source": "https://www.levels.fyi/companies/nutanix/salaries/software-engineer/locations/india"
+      },
+      "NVIDIA": {
+        "careers": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+        "reported_annual_total_comp_lpa": 62.6,
+        "level": "IC3",
+        "salary_source": "https://www.levels.fyi/companies/nvidia/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "NVIDIA"
+        }
+      },
+      "Okta": {
+        "careers": "https://www.okta.com/company/careers/",
+        "reported_annual_total_comp_lpa": 60.7,
+        "level": "Senior Software Engineer",
+        "salary_source": "https://www.levels.fyi/companies/okta/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "okta"
+        }
+      },
+      "Oracle": {
+        "careers": "https://www.oracle.com/careers/",
+        "reported_annual_total_comp_lpa": 40.2,
+        "level": "IC-3",
+        "salary_source": "https://www.levels.fyi/companies/oracle/salaries/software-engineer/locations/india"
+      },
+      "PayPal": {
+        "careers": "https://paypal.wd1.myworkdayjobs.com/jobs",
+        "reported_annual_total_comp_lpa": 73.6,
+        "level": "CL6",
+        "salary_source": "https://www.levels.fyi/companies/paypal/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "PayPal"
+        }
+      },
+      "PhonePe": {
+        "careers": "https://www.phonepe.com/careers/job-openings/",
+        "reported_annual_total_comp_lpa": 46.3,
+        "level": "Software Engineer 2",
+        "salary_source": "https://www.levels.fyi/companies/phonepe/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "smartrecruiters",
+          "entry": "PHONEPELIMITED"
+        }
+      },
+      "Postman": {
+        "careers": "https://www.postman.com/company/careers/open-positions/",
+        "reported_annual_total_comp_lpa": 51.7,
+        "level": "IC2",
+        "salary_source": "https://www.levels.fyi/companies/postman/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Postman"
+        }
+      },
+      "Quadeye": {
+        "careers": "https://www.quadeye.com/careers/",
+        "reported_annual_total_comp_lpa": 54.3,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/quadeye/salaries/software-engineer/locations/india"
+      },
+      "Qualcomm": {
+        "careers": "https://qualcomm.wd12.myworkdayjobs.com/External",
+        "reported_annual_total_comp_lpa": 50.4,
+        "level": "Senior Engineer",
+        "salary_source": "https://www.levels.fyi/companies/qualcomm/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Qualcomm"
+        }
+      },
+      "Razorpay": {
+        "careers": "https://job-boards.greenhouse.io/razorpaysoftwareprivatelimited",
+        "reported_annual_total_comp_lpa": 39.5,
+        "level": "Senior Software Engineer",
+        "salary_source": "https://www.levels.fyi/companies/razorpay/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "razorpaysoftwareprivatelimited"
+        }
+      },
+      "Rippling": {
+        "careers": "https://www.rippling.com/en-IN/careers/open-roles",
+        "reported_annual_total_comp_lpa": 66.5,
+        "level": "L6",
+        "salary_source": "https://www.levels.fyi/companies/rippling/salaries/software-engineer/locations/india"
+      },
+      "Rubrik": {
+        "careers": "https://job-boards.greenhouse.io/rubrik",
+        "reported_annual_total_comp_lpa": 68.1,
+        "level": "L3",
+        "salary_source": "https://www.levels.fyi/companies/rubrik/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "rubrik"
+        }
+      },
+      "Salesforce": {
+        "careers": "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site",
+        "reported_annual_total_comp_lpa": 48.1,
+        "level": "MTS",
+        "salary_source": "https://www.levels.fyi/companies/salesforce/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Salesforce"
+        }
+      },
+      "ServiceNow": {
+        "careers": "https://careers.servicenow.com/jobs/?country=India",
+        "reported_annual_total_comp_lpa": 39.5,
+        "level": "IC2",
+        "salary_source": "https://www.levels.fyi/companies/servicenow/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "smartrecruiters",
+          "entry": "ServiceNow"
+        }
+      },
+      "Slice": {
+        "careers": "https://careers.kula.ai/slice",
+        "reported_annual_total_comp_lpa": 42.6,
+        "level": "SDE 2",
+        "salary_source": "https://www.levels.fyi/companies/slice/salaries/software-engineer/locations/india"
+      },
+      "Snowflake": {
+        "careers": "https://jobs.ashbyhq.com/snowflake",
+        "reported_annual_total_comp_lpa": 39.4,
+        "level": "IC3",
+        "salary_source": "https://www.levels.fyi/companies/snowflake/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "ashby",
+          "entry": "snowflake"
+        }
+      },
+      "Stripe": {
+        "careers": "https://stripe.com/jobs/search",
+        "reported_annual_total_comp_lpa": 57.5,
+        "level": "L1",
+        "salary_source": "https://www.levels.fyi/companies/stripe/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "stripe"
+        }
+      },
+      "Sumo Logic": {
+        "careers": "https://job-boards.greenhouse.io/sumologic",
+        "reported_annual_total_comp_lpa": 43.8,
+        "level": "Senior Software Engineer I",
+        "salary_source": "https://www.levels.fyi/companies/sumo-logic/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "sumologic"
+        }
+      },
+      "Swiggy": {
+        "careers": "https://careers.swiggy.in/tech-careers",
+        "reported_annual_total_comp_lpa": 38.4,
+        "level": "L7",
+        "salary_source": "https://www.levels.fyi/companies/swiggy/salaries/software-engineer/locations/india"
+      },
+      "Tower Research Capital": {
+        "careers": "https://job-boards.greenhouse.io/towerresearchcapital",
+        "reported_annual_total_comp_lpa": 73.0,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/tower-research-capital/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "towerresearchcapital"
+        }
+      },
+      "Twilio": {
+        "careers": "https://job-boards.greenhouse.io/twilio",
+        "reported_annual_total_comp_lpa": 40.3,
+        "level": "IC2",
+        "salary_source": "https://www.levels.fyi/companies/twilio/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "twilio"
+        }
+      },
+      "Uber": {
+        "careers": "https://jobs.uber.com/en/jobs/?countries=India",
+        "reported_annual_total_comp_lpa": 66.7,
+        "level": "4",
+        "salary_source": "https://www.levels.fyi/companies/uber/salaries/software-engineer/locations/india"
+      },
+      "Upstox": {
+        "careers": "https://upstox.com/careers/",
+        "reported_annual_total_comp_lpa": 51.5,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/upstox/salaries/software-engineer/locations/india"
+      },
+      "Visa": {
+        "careers": "https://visa.wd5.myworkdayjobs.com/Visa",
+        "reported_annual_total_comp_lpa": 36.8,
+        "level": "L5",
+        "salary_source": "https://www.levels.fyi/companies/visa/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Visa"
+        }
+      },
+      "Walmart Global Tech": {
+        "careers": "https://walmart.wd504.myworkdayjobs.com/WalmartExternal",
+        "reported_annual_total_comp_lpa": 52.1,
+        "level": "Senior SWE",
+        "salary_source": "https://www.levels.fyi/companies/walmart/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Walmart Global Tech"
+        }
+      },
+      "Wayfair": {
+        "careers": "https://www.wayfair.com/careers/",
+        "reported_annual_total_comp_lpa": 76.5,
+        "level": "L3",
+        "salary_source": "https://www.levels.fyi/companies/wayfair/salaries/software-engineer/locations/india"
+      },
+      "Whatfix": {
+        "careers": "https://whatfix.com/careers/",
+        "reported_annual_total_comp_lpa": 39.9,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/whatfix/salaries/software-engineer/locations/india"
+      },
+      "Workday": {
+        "careers": "https://workday.wd5.myworkdayjobs.com/workday",
+        "reported_annual_total_comp_lpa": 48.3,
+        "level": "P3",
+        "salary_source": "https://www.levels.fyi/companies/workday/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "workday",
+          "entry": "Workday"
+        }
+      },
+      "Yugabyte": {
+        "careers": "https://job-boards.greenhouse.io/yugabyte",
+        "reported_annual_total_comp_lpa": 43.9,
+        "level": "All levels median",
+        "salary_source": "https://www.levels.fyi/companies/yugabyte/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "yugabyte"
+        }
+      },
+      "Zepto": {
+        "careers": "https://www.zepto.com/s/careers",
+        "reported_annual_total_comp_lpa": 47.4,
+        "level": "Software Engineer 2",
+        "salary_source": "https://www.levels.fyi/companies/zepto/salaries/software-engineer/locations/india"
+      },
+      "Zscaler": {
+        "careers": "https://job-boards.greenhouse.io/zscaler",
+        "reported_annual_total_comp_lpa": 35.9,
+        "level": "Senior Software Engineer I",
+        "salary_source": "https://www.levels.fyi/companies/zscaler/salaries/software-engineer/locations/india",
+        "board": {
+          "source": "greenhouse",
+          "entry": "zscaler"
+        }
+      }
+    }
+  },
+  "job_search_bookmarks": {
+    "Flexiple": "https://flexiple.com/",
+    "Foundit": "https://www.foundit.in/",
+    "Glassdoor Community": "https://www.glassdoor.co.in/Community/index.htm",
+    "Instahyre": "https://www.instahyre.com/",
+    "MyGreenhouse": "https://my.greenhouse.com/",
+    "Rightfit": "https://www.rightfit.so/",
+    "Weekday": "https://jobs.weekday.works/"
+  }
 }

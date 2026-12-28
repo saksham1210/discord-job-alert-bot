@@ -341,12 +341,16 @@ def job_mode(job: Job) -> str | None:
     return None
 
 
+def location_mentions(text: str, locations: tuple[str, ...]) -> bool:
+    return bool(_alias_regex(locations).search(text.lower()))
+
+
 def location_matches(job: Job, query: SearchQuery) -> bool:
     modes = query.workplaces
     mode = job_mode(job)
     if mode == REMOTE:
         return REMOTE in modes and _remote_region_ok(job.location, query.locations)
-    if not _alias_regex(query.locations).search(job.location.lower()):
+    if not location_mentions(job.location, query.locations):
         return False
     if mode is None:
         # Nothing says how the job is worked, so it fits an on-site or a hybrid search.

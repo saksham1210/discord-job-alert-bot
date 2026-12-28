@@ -929,10 +929,14 @@ def register_commands(bot: "JobBot") -> None:
             status = bot.store.status(source.name)
             if status.last_ok_at:
                 text = f"ok {format_age(status.last_ok_at, now)}"
+            elif status.partial:
+                text = "checked"
             else:
                 text = "not run yet"
             if status.consecutive_failures:
                 text += f" · {status.consecutive_failures} failed run(s): {status.last_error or 'error'}"
+            if status.partial:
+                text += f" · Partial coverage: {status.partial[:120]}"
             lines.append(f"**{source.label}**: {text}")
         lines.append(
             f"\nWatches: {len(bot.store.enabled_watches())} active of {len(bot.store.all_watches())}"

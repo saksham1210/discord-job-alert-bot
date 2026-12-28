@@ -17,6 +17,15 @@ class SourceError(Exception):
         self.blocked = blocked
 
 
+class SourceJobs(list[Job]):
+    """Usable results from a source that only covered part of a search."""
+
+    def __init__(self, jobs: list[Job], partial: str, *, catchup: timedelta | None = None) -> None:
+        super().__init__(jobs)
+        self.partial = partial
+        self.catchup = catchup
+
+
 class JobSource(ABC):
     name: str = ""
     label: str = ""
@@ -26,6 +35,8 @@ class JobSource(ABC):
     needs_enrich: bool = False
     # The source can search for specific companies (query.companies), so its cache key includes them.
     uses_companies: bool = False
+    # A fixed query shared across scheduled watches. These sources do not run for /jobs.
+    poll_query: SearchQuery | None = None
 
     def supports(self, query: SearchQuery) -> bool:
         return True

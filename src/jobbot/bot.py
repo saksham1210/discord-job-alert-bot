@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 
 import discord
@@ -83,9 +84,11 @@ class JobBot(discord.Client):
         self.last_poll_ok = True
         log.info(
             "run done: %d watches, %d jobs posted, %d baselined, %d source errors, %d db statements "
-            "(%d this session)",
+            "(%d this session) | coverage=%s",
             report.watches, report.posted, report.baselined, len(report.errors), report.db_ops,
             self.store.ops,
+            json.dumps({"partial": {name: sorted(details) for name, details in report.partial.items()},
+                        "pending_discord": report.pending_discord}, separators=(",", ":")),
         )
 
     async def _on_command_error(

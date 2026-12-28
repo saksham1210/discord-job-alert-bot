@@ -19,7 +19,7 @@ from ..filters import parse_experience
 from ..http import BlockedError, HttpClient, HttpError
 from ..models import Job
 from ..util import clean, parse_datetime
-from .base import FeedSource, SourceError
+from .base import FeedSource, SourceError, SourceJobs
 
 log = logging.getLogger(__name__)
 
@@ -195,18 +195,21 @@ class WorkdaySource(FeedSource):
 
     async def load(self) -> list[Job]:
         jobs: list[Job] = []
-        failures = 0
+        failed_boards: list[str] = []
         for board in self.boards:
             try:
                 jobs.extend(await self._fetch_board(board))
             except BlockedError as exc:
-                failures += 1
+                failed_boards.append(board.label)
                 log.warning("workday board %s blocked: %s", board.label, exc)
                 continue
             except HttpError as exc:
-                failures += 1
+                failed_boards.append(board.label)
                 log.warning("workday board %s skipped: %s", board.label, exc)
                 continue
-        if self.boards and failures == len(self.boards):
+        if self.boards and len(failed_boards) == len(self.boards):
             raise SourceError(self.name, "every configured board failed", blocked=True)
+        if failed_boards:
+            return SourceJobs(jobs, "skipped boards: " + ", ".join(failed_boards[:8])
+                              + (f" (+{len(failed_boards) - 8} more)" if len(failed_boards) > 8 else ""))
         return jobs

@@ -41,13 +41,13 @@ class DiscordPublisher:
             channel = await self.client.fetch_channel(channel_id)
         return channel  # type: ignore[return-value]
 
-    async def post_jobs(self, watch: Watch, jobs: list[Job]) -> bool:
+    async def post_jobs(self, watch: Watch, jobs: list[Job]) -> bool | list[Job]:
         try:
             channel = await self._channel(watch.channel_id)
         except discord.NotFound:
             log.warning("channel %s is gone; pausing watch %s", watch.channel_id, watch.id)
             await self.store.set_enabled(watch.id, False)
-            return True
+            return False
         except discord.Forbidden:
             log.warning("no access to channel %s for watch %s", watch.channel_id, watch.id)
             return False
@@ -65,6 +65,7 @@ class DiscordPublisher:
         else:
             header = f"{ping}**{len(jobs)} new {noun}** for `{watch.query.describe()}` (watch #{watch.id})"
         embeds = [job_embed(j) for j in jobs]
+        delivered: list[Job] = []
         try:
             for index, group in enumerate(chunk_embeds(embeds)):
                 await channel.send(
@@ -72,12 +73,14 @@ class DiscordPublisher:
                     embeds=group,
                     allowed_mentions=mentions,
                 )
+                offset = len(delivered)
+                delivered.extend(jobs[offset : offset + len(group)])
         except discord.Forbidden:
             log.warning("missing permission to post in channel %s", watch.channel_id)
-            return False
+            return delivered
         except discord.HTTPException as exc:
             log.warning("posting to channel %s failed: %s", watch.channel_id, exc)
-            return False
+            return delivered
         return True
 
     async def post_notice(self, channel_id: int, text: str) -> None:

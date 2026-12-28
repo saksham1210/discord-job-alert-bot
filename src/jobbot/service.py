@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from .filters import matches
 from .http import BlockedError, HttpError
 from .models import Job, SearchQuery
-from .sources.base import JobSource, SourceError
+from .sources.base import JobSource, SourceError, SourceJobs
 from .util import utcnow
 
 log = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ class CollectResult:
     ok_sources: set[str] = field(default_factory=set)
     errors: dict[str, SourceError] = field(default_factory=dict)
     attempted: set[str] = field(default_factory=set)
+    partial: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -64,7 +65,7 @@ class JobService:
             if cached and cached[0] > time.monotonic():
                 if cached[2]:
                     raise cached[2]
-                return cached[1] or []
+                return cached[1] if cached[1] is not None else []
             try:
                 jobs = await source.fetch(query, window)
             except SourceError as exc:
@@ -115,7 +116,10 @@ class JobService:
         now = now or utcnow()
         result = CollectResult()
         active = [
-            s for s in self.sources if s.supports(query) and (include_undated or not s.undated)
+            s for s in self.sources
+            if s.supports(query)
+            and (include_undated or not s.undated)
+            and (s.poll_query is None or isinstance(windows, dict))
         ]
 
         def window_for(source: JobSource) -> timedelta:
@@ -123,7 +127,7 @@ class JobService:
 
         async def run(source: JobSource) -> tuple[JobSource, list[Job] | SourceError]:
             try:
-                return source, await self._fetch(source, query, window_for(source))
+                return source, await self._fetch(source, source.poll_query or query, window_for(source))
             except SourceError as exc:
                 return source, exc
 
@@ -136,6 +140,11 @@ class JobService:
                 continue
             result.ok_sources.add(source.name)
             window = window_for(source)
+            if isinstance(outcome, SourceJobs):
+                if outcome.partial:
+                    result.partial[source.name] = outcome.partial
+                if outcome.catchup and isinstance(windows, dict):
+                    window = max(window, outcome.catchup)
             for job in outcome:
                 if matches(job, query, now=now, window=window):
                     collected.setdefault(job.dedupe_key, job)
