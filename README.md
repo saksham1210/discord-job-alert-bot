@@ -10,6 +10,7 @@ a Postgres connection string, and (optionally) a Brevo key for e-mail.
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Where jobs come from](#where-jobs-come-from)
+- [India company alerts](#india-company-alerts)
 - [How a job is matched](#how-a-job-is-matched)
 - [Commands](#commands)
 - [E-mail alerts](#e-mail-alerts)
@@ -37,7 +38,9 @@ a Postgres connection string, and (optionally) a Brevo key for e-mail.
   one e-mail with a link per job.
 - **Company watchlist.** `/companywatch add` follows specific companies (e.g. Google, Stripe). Each
   company watch has its own filters and sends only the matching jobs, by e-mail, Discord, or both.
-- **Nine sources**, mixing job boards, remote feeds and company career boards.
+- **Job sources** include public job searches, remote feeds and direct company career boards.
+- **India company alerts.** Scheduled watches also search public LinkedIn listings for employers
+  in `companies.json` that have no configured direct feed.
 - **Survives restarts.** Watches and "already posted" memory live in Postgres.
 - **Polite and cheap.** Rate-limited, cached, and built around a free Postgres plan.
 
@@ -59,10 +62,11 @@ flowchart TD
     collect --> fresh[Drop jobs already seen in this channel]
     fresh --> enrich[Read years of experience from detail pages, within a budget]
     enrich --> accepted[Accepted jobs]
-    accepted --> discord[Post all jobs to the channel]
-    discord -->|delivered| seen[Mark jobs as seen in Postgres]
-    seen --> mail[Background task: e-mail the same jobs]
-    discord -->|failed| retry[Not marked seen, retried next hour]
+    accepted --> queue[Save pending Discord jobs in Postgres]
+    queue --> discord[Post jobs to the channel]
+    discord -->|delivered| seen[Mark delivered jobs as seen and clear them from the queue]
+    seen --> mail[Background task: e-mail the delivered jobs]
+    discord -->|failed| retry[Keep undelivered jobs queued for the next active poll]
 ```
 
 Step by step, for each active watch:
@@ -82,8 +86,9 @@ Step by step, for each active watch:
    are still posted, just without a years label.
 6. **Post.** All accepted jobs are sent to the channel, newest first, in messages of up to 10 job
    cards. The optional role ping is on the first message.
-7. **Remember.** Only after Discord accepted the post are the jobs marked as seen. If posting
-   failed, nothing is marked, so the same jobs are retried next hour.
+7. **Remember and retry.** The bot saves pending Discord jobs before sending. Jobs Discord
+   acknowledges are marked as seen. Undelivered jobs stay queued for the next active poll,
+   even after a restart when Postgres is configured.
 8. **E-mail.** If the watch has addresses and e-mail is configured, a background task sends one
    e-mail per address using the **same list** of jobs. Nothing is searched or filtered again, and
    the e-mail never delays or blocks Discord.
@@ -95,7 +100,8 @@ as seen, and never sends e-mail.
 
 | Source | How it is read | Has post time |
 | --- | --- | --- |
-| LinkedIn | Public guest search (the "posted within" window), plus the public job page for experience | yes (approximate, "20 minutes ago") |
+| LinkedIn | Public guest search plus the public job page for experience | yes (approximate, "20 minutes ago") |
+| LinkedIn India companies | Rotating company searches for scheduled India watches | yes (approximate) |
 | Instahyre | The public search the site itself uses, plus one detail request per new job for its experience range | **no** |
 | Remote OK | Public JSON feed | yes |
 | Himalayas | Public search API (role, country, seniority, newest first) | yes |
@@ -136,6 +142,35 @@ Good to know:
   sources keep working. A home or residential connection is the most reliable.
 - **Polite on purpose:** one request at a time per site, at least 2 seconds apart, no cookies, no
   proxies, no captcha solving, and shared caches so several channels do not multiply requests.
+
+## India company alerts
+
+[`companies.json`](companies.json) lists the direct job boards the bot polls and a curated set of
+India software engineering employers under `india_high_compensation.companies`. Each entry can
+include a careers link, a reported compensation figure, and a direct board reference. Reported
+compensation can include stock and bonuses. Alerts use the watch's role, location, experience
+and work-type filters. The compensation figures and `job_search_bookmarks` are reference data.
+
+Employers without a direct board reference are searched through public LinkedIn listings. This
+includes Google, Microsoft, Amazon and Apple. Keep `linkedin` in `ENABLED_SOURCES` and use a
+regular India channel watch. An existing matching watch already receives these results.
+
+In the Discord channel where you want alerts, use:
+
+```text
+/watch add role:software engineer location:India yoe_min:3
+```
+
+The bot shares one batch across matching watches, checks up to eight employers per scheduled
+poll, and searches the previous 24 hours for each employer. With the bundled 29 employers,
+a full rotation takes four successful polls. Coverage depends on public LinkedIn listings and
+can be incomplete when LinkedIn limits requests. The rotation starts over after a bot restart.
+This rotation runs with scheduled watches. The manual `/jobs` command and explicit
+`/companywatch` searches keep their own search behavior.
+
+Use `/botstatus` to see the **LinkedIn India companies** coverage count. A partial count is
+expected while the rotation is in progress. Pi Health shows the same coverage and pending
+Discord delivery count when the matching dashboard update is installed.
 
 ## How a job is matched
 
@@ -474,8 +509,8 @@ nothing is lost or reposted. If the update adds or changes slash commands, set `
   does not touch the database. Set `PORT=0` to turn it off.
 - **Logs:** `docker compose logs -f`. Each hourly run logs how many watches ran, jobs posted,
   jobs baselined, source errors and database statements. Each slash command is logged by name.
-- **Source health:** `/botstatus` (Manage Server) lists each source's last success, failures and
-  the database statements used this session.
+- **Source health:** `/botstatus` (Manage Server) lists each source's last success, failures,
+  partial coverage and the database statements used this session.
 - **Outage notices:** after 3 failed hourly runs of a source, each channel with a watch gets one
   short notice. It resets when the source recovers.
 - **Pause an alert:** `/watch pause`, `/watch resume`. If a channel is deleted, its watch is
@@ -495,10 +530,10 @@ variables win over `.env`.
 | `DATABASE_URL` | empty | Postgres connection string. Empty = in-memory only |
 | `SYNC_COMMANDS` | `0` | `1` for one start after commands change |
 | `DEV_GUILD_ID` | empty | With `SYNC_COMMANDS=1`: sync to this server only (instant) |
-| `COMPANIES_FILE` | `companies.json` | Ashby / Greenhouse / Lever boards to follow |
+| `COMPANIES_FILE` | `companies.json` | Direct job boards and the India employer list |
 | `POLL_INTERVAL_MINUTES` | `60` | How often the bot looks for new jobs (minimum 15) |
 | `HTTP_MIN_DELAY_SECONDS` | `2` | Minimum delay between two requests to the same site (minimum 0.5) |
-| `ENABLED_SOURCES` | all nine | Comma separated list of sources to use |
+| `ENABLED_SOURCES` | all standard sources | Comma-separated source names. `linkedin` also enables scheduled India company searches when employers without direct boards are configured |
 | `PORT` | `8080` | Health endpoint port. `0` disables it |
 | `LOG_LEVEL` | `INFO` | Python log level |
 | `BREVO_API_KEY` | empty | Brevo API key (`xkeysib-...`). Empty = e-mail off |
