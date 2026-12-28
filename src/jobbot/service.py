@@ -21,6 +21,12 @@ RESULT_TTL = 10 * 60
 ERROR_TTL = 5 * 60
 
 
+@dataclass(slots=True)
+class SourceCheckProgress:
+    total: int = 0
+    finished: int = 0
+
+
 @dataclass
 class CollectResult:
     jobs: list[Job] = field(default_factory=list)
@@ -112,6 +118,7 @@ class JobService:
         *,
         now: datetime | None = None,
         include_undated: bool = True,
+        progress: SourceCheckProgress | None = None,
     ) -> CollectResult:
         now = now or utcnow()
         result = CollectResult()
@@ -121,6 +128,9 @@ class JobService:
             and (include_undated or not s.undated)
             and (s.poll_query is None or isinstance(windows, dict))
         ]
+        if progress is not None:
+            progress.total = len(active)
+            progress.finished = 0
 
         def window_for(source: JobSource) -> timedelta:
             return windows if isinstance(windows, timedelta) else windows.get(source.name, timedelta(hours=1, minutes=5))
@@ -130,6 +140,9 @@ class JobService:
                 return source, await self._fetch(source, source.poll_query or query, window_for(source))
             except SourceError as exc:
                 return source, exc
+            finally:
+                if progress is not None:
+                    progress.finished += 1
 
         outcomes = await asyncio.gather(*(run(s) for s in active))
         collected: dict[tuple[str, str, str], Job] = {}

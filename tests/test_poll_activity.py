@@ -51,7 +51,7 @@ def test_health_reports_only_poll_requests_and_returns_to_idle(monkeypatch):
 
         web._get_session = AsyncMock(return_value=SimpleNamespace(get=Request))
 
-        async def poll(*, guild_id=None):
+        async def poll(*, guild_id=None, progress=None):
             await asyncio.gather(web.get_text("https://poll.example/jobs"))
             assert bot.poll_activity.requests.finished == 1
             return RunReport()
@@ -68,11 +68,50 @@ def test_health_reports_only_poll_requests_and_returns_to_idle(monkeypatch):
             await web.get_text("https://manual-search.example/jobs")
             assert await snapshot() == {
                 "active": True, "kind": "manual", "requests_started": 1, "requests_finished": 0,
+                "source_checks_total": 0, "source_checks_finished": 0, "watch_number": 0, "watches_total": 0,
             }
             finish.set()
             await task
             assert await snapshot() == {"active": False}
         finally:
             await runner.cleanup()
+
+    run(check())
+
+
+def test_progress_counts_completed_source_checks_while_another_is_waiting():
+    from jobbot.sources.base import SourceError
+    from test_poller import FakeSource, setup
+    from jobbot.poller import PollProgress
+
+    fast = FakeSource(name="fast")
+    slow = FakeSource(name="slow")
+    poller, _, _ = setup(fast, slow)
+
+    async def check():
+        started = asyncio.Event()
+        release = asyncio.Event()
+        progress = PollProgress()
+
+        async def fail_fast(*_):
+            raise SourceError("fast", "HTTP 404", http_status=404)
+
+        async def wait_slow(*_):
+            started.set()
+            await release.wait()
+            return []
+
+        fast.fetch = fail_fast
+        slow.fetch = wait_slow
+        task = asyncio.create_task(poller.run_once(progress=progress))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=2)
+            assert (progress.watch_number, progress.watches_total) == (1, 1)
+            assert (progress.source_checks.finished, progress.source_checks.total) == (1, 2)
+        finally:
+            release.set()
+        report = await task
+        assert (progress.source_checks.finished, progress.source_checks.total) == (2, 2)
+        assert report.errors.keys() == {"fast"}
 
     run(check())

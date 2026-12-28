@@ -13,7 +13,7 @@ from .commands import register_commands
 from .config import Settings
 from .emailer import BrevoEmailer
 from .http import HttpClient, RequestCounts
-from .poller import Poller, RunReport
+from .poller import Poller, PollProgress, RunReport
 from .publisher import DiscordPublisher
 from .service import JobService
 from .store import Store
@@ -27,6 +27,7 @@ STARTUP_DELAY_SECONDS = 30
 class PollActivity:
     kind: str
     requests: RequestCounts
+    progress: PollProgress
 
 
 class JobBot(discord.Client):
@@ -106,9 +107,10 @@ class JobBot(discord.Client):
     async def _run_poll(self, *, guild_id: int | None = None) -> RunReport:
         async with self._poll_lock:
             with self.web.track_poll_requests() as requests:
-                self.poll_activity = PollActivity("scheduled" if guild_id is None else "manual", requests)
+                progress = PollProgress()
+                self.poll_activity = PollActivity("scheduled" if guild_id is None else "manual", requests, progress)
                 try:
-                    report = await self.poller.run_once(guild_id=guild_id)
+                    report = await self.poller.run_once(guild_id=guild_id, progress=progress)
                 except Exception:
                     if guild_id is not None:
                         log.exception("manual poll failed")

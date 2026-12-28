@@ -75,7 +75,7 @@ def test_manual_poll_and_scheduled_poll_cannot_overlap(caplog):
         started, finish = asyncio.Event(), asyncio.Event()
         calls = []
 
-        async def poll(*, guild_id=None):
+        async def poll(*, guild_id=None, progress=None):
             calls.append(guild_id)
             if guild_id is not None:
                 started.set()

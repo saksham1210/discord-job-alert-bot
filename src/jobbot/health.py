@@ -31,6 +31,10 @@ async def start_health_server(bot: "JobBot", port: int) -> web.AppRunner | None:
                 "kind": activity.kind,
                 "requests_started": activity.requests.started,
                 "requests_finished": activity.requests.finished,
+                "source_checks_total": activity.progress.source_checks.total,
+                "source_checks_finished": activity.progress.source_checks.finished,
+                "watch_number": activity.progress.watch_number,
+                "watches_total": activity.progress.watches_total,
             } if activity is not None else {"active": False},
         }
         return web.json_response(body, status=200 if healthy else 503)

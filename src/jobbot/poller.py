@@ -13,7 +13,7 @@ from typing import Protocol
 
 from .companies import job_in_companies
 from .models import Job, Watch
-from .service import CollectResult, JobService, sort_jobs
+from .service import CollectResult, JobService, SourceCheckProgress, sort_jobs
 from .store import Store
 from .util import utcnow
 
@@ -41,6 +41,13 @@ class Emailer(Protocol):
 class PollFailure:
     kind: str
     http_status: int | None = None
+
+
+@dataclass(slots=True)
+class PollProgress:
+    watch_number: int = 0
+    watches_total: int = 0
+    source_checks: SourceCheckProgress = field(default_factory=SourceCheckProgress)
 
 
 @dataclass
@@ -121,7 +128,9 @@ class Poller:
             self._queue_email(watch, completed)
         return {j.uid for j in completed}
 
-    async def run_once(self, *, guild_id: int | None = None) -> RunReport:
+    async def run_once(
+        self, *, guild_id: int | None = None, progress: PollProgress | None = None
+    ) -> RunReport:
         report = RunReport()
         ops_before = self.store.ops
         watches = [
@@ -129,6 +138,8 @@ class Poller:
             if (guild_id is None or w.guild_id == guild_id) and self._runnable(w)
         ]
         report.watches = len(watches)
+        if progress is not None:
+            progress.watches_total = report.watches
         if not watches:
             return report
 
@@ -145,7 +156,10 @@ class Poller:
         enrich_memo: dict[str, Job | None] = {}
 
         pending = await self.store.backend.pending_discord()
-        for watch in watches:
+        for watch_number, watch in enumerate(watches, start=1):
+            if progress is not None:
+                progress.watch_number = watch_number
+                progress.source_checks = SourceCheckProgress()
             try:
                 queued = pending.get(watch.id, [])
                 if not watch.delivers_to_discord:
@@ -157,7 +171,8 @@ class Poller:
                 if not watch.enabled:
                     continue
                 budget = await self._run_watch(
-                    watch, windows, now, budget, attempted, failed, report, collect_memo, enrich_memo, remaining
+                    watch, windows, now, budget, attempted, failed, report, collect_memo,
+                    enrich_memo, remaining, progress.source_checks if progress is not None else None
                 )
             except Exception:  # noqa: BLE001 - one broken watch must not stop the others
                 log.exception("watch %s failed", watch.id)
@@ -183,12 +198,15 @@ class Poller:
         collect_memo: dict[tuple[str, tuple[str, ...]], CollectResult],
         enrich_memo: dict[str, Job | None],
         pending: set[str],
+        source_progress: SourceCheckProgress | None,
     ) -> int:
         memo_key = (watch.query.cache_key, tuple(watch.query.companies))
         collected = collect_memo.get(memo_key)
         if collected is None:
-            collected = await self.service.collect(watch.query, windows, now=now)
+            collected = await self.service.collect(watch.query, windows, now=now, progress=source_progress)
             collect_memo[memo_key] = collected
+        elif source_progress is not None:
+            source_progress.total = source_progress.finished = len(collected.attempted)
         attempted |= collected.attempted
         for name, detail in collected.partial.items():
             report.partial.setdefault(name, set()).add(detail)
