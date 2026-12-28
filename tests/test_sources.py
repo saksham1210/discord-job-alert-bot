@@ -299,7 +299,7 @@ def test_linkedin_keeps_partial_results_when_blocked_part_way():
 
         async def get_text(self, url, **kwargs):
             FakeHttp.calls += 1
-            assert kwargs.get("block_retries", 0) >= 1  # LinkedIn must ask for retries
+            assert kwargs.get("block_retries", 0) == 0
             if FakeHttp.calls > 1:
                 raise BlockedError(url, 429, "HTTP 429")
             return html
@@ -380,7 +380,7 @@ def test_linkedin_enrich_fills_years_from_detail_page():
     class FakeHttp:
         async def get_text(self, url, **kwargs):
             assert "jobPosting/4497641426" in url
-            assert kwargs.get("block_retries", 0) >= 1
+            assert kwargs.get("block_retries", 0) == 0
             return detail
 
     enriched = run(LinkedInSource(FakeHttp()).enrich(job))
@@ -417,3 +417,27 @@ def test_greenhouse_reads_years_from_title():
     }
     job = parse_greenhouse("acme", payload)[0]
     assert (job.yoe_min, job.yoe_max) == (3.0, 5.0)
+
+
+def test_instahyre_404_is_reported_when_explicitly_enabled():
+    import pytest
+
+    from jobbot.config import DEFAULT_SOURCES
+    from jobbot.http import HttpError
+    from jobbot.sources.base import SourceError
+
+    class MissingSearch:
+        calls = 0
+
+        async def get_json(self, url, **kwargs):
+            self.calls += 1
+            raise HttpError(url, 404, "HTTP 404")
+
+    assert "instahyre" not in DEFAULT_SOURCES.split(",")
+    http = MissingSearch()
+    source = InstahyreSource(http)
+    query = build_query("software engineer", 3, 10, "India", "both")
+    with pytest.raises(SourceError, match="public job search endpoint") as err:
+        run(source.fetch(query, timedelta(hours=2)))
+    assert err.value.http_status == 404
+    assert http.calls == 1

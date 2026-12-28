@@ -11,7 +11,7 @@ from ..filters import is_india
 from ..http import HttpClient, HttpError
 from ..models import HYBRID, ONSITE, REMOTE, Job, SearchQuery
 from ..util import clean
-from .base import JobSource
+from .base import JobSource, SourceError
 
 log = logging.getLogger(__name__)
 
@@ -118,7 +118,14 @@ class InstahyreSource(JobSource):
                     if location:
                         params["location"] = location
                     requests += 1
-                    payload = await self.http.get_json(SEARCH_URL, params=params, headers=HEADERS)
+                    try:
+                        payload = await self.http.get_json(SEARCH_URL, params=params, headers=HEADERS)
+                    except HttpError as exc:
+                        if exc.status == 404:
+                            raise SourceError(
+                                self.name, "public job search endpoint returned HTTP 404", http_status=404
+                            ) from exc
+                        raise
                     for job in parse_search_json(payload):
                         found.setdefault(job.job_id, job)
         return list(found.values())

@@ -51,3 +51,23 @@ def test_cooldown_starts_only_after_retries_run_out():
     with pytest.raises(BlockedError):
         run(client.get_bytes("https://x.test/a", block_retries=2))
     assert len(calls) == 3
+
+
+def test_linkedin_search_and_detail_share_host_pacing_and_cooldown(monkeypatch):
+    pauses = []
+
+    async def record(seconds):
+        pauses.append(seconds)
+
+    monkeypatch.setattr(http_module.asyncio, "sleep", record)
+    client, calls = make_client([b"jobs", BlockedError("u", 403, "HTTP 403")])
+    search = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
+    detail = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/1"
+    assert run(client.get_bytes(search)) == b"jobs"
+    with pytest.raises(BlockedError):
+        run(client.get_bytes(detail))
+    with pytest.raises(BlockedError) as skipped:
+        run(client.get_bytes(search))
+    assert skipped.value.status == 403
+    assert calls == [search, detail]
+    assert pauses == [pytest.approx(5, abs=0.25)]

@@ -20,6 +20,7 @@ DEFAULT_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
 BLOCK_COOLDOWN_SECONDS = 15 * 60
+LINKEDIN_MIN_DELAY_SECONDS = 5.0
 MAX_BODY_BYTES = 40 * 1024 * 1024
 
 
@@ -41,7 +42,7 @@ class HttpClient:
         self._session: aiohttp.ClientSession | None = None
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._next_ok: dict[str, float] = defaultdict(float)
-        self._blocked_until: dict[str, float] = defaultdict(float)
+        self._blocked_until: dict[str, tuple[float, int | None]] = {}
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -72,10 +73,13 @@ class HttpClient:
         treating the site as blocking us. Some sites answer a share of requests with 429 at random."""
         host = urlsplit(url).netloc
         wait_after = self.min_delay if delay is None else delay
+        if host == "www.linkedin.com":
+            wait_after = max(wait_after, self.min_delay, LINKEDIN_MIN_DELAY_SECONDS)
         async with self._locks[host]:
             now = time.monotonic()
-            if now < self._blocked_until[host]:
-                raise BlockedError(url, 429, f"{host} is cooling down after being blocked")
+            blocked_until, status = self._blocked_until.get(host, (0, None))
+            if now < blocked_until:
+                raise BlockedError(url, status, f"{host} is cooling down after being blocked")
             last_error: Exception | None = None
             attempt = 0
             blocked_count = 0
@@ -85,9 +89,9 @@ class HttpClient:
                     await asyncio.sleep(pause)
                 try:
                     return await self._request(url, params, headers, method="GET")
-                except BlockedError:
+                except BlockedError as exc:
                     if blocked_count >= block_retries:
-                        self._blocked_until[host] = time.monotonic() + BLOCK_COOLDOWN_SECONDS
+                        self._blocked_until[host] = (time.monotonic() + BLOCK_COOLDOWN_SECONDS, exc.status)
                         raise
                     blocked_count += 1
                     backoff = 6.0 * blocked_count
@@ -120,8 +124,9 @@ class HttpClient:
         wait_after = self.min_delay if delay is None else delay
         async with self._locks[host]:
             now = time.monotonic()
-            if now < self._blocked_until[host]:
-                raise BlockedError(url, 429, f"{host} is cooling down after being blocked")
+            blocked_until, status = self._blocked_until.get(host, (0, None))
+            if now < blocked_until:
+                raise BlockedError(url, status, f"{host} is cooling down after being blocked")
             last_error: Exception | None = None
             attempt = 0
             blocked_count = 0
@@ -133,9 +138,9 @@ class HttpClient:
                     return await self._request(
                         url, None, headers, method="POST", json_body=json_body
                     )
-                except BlockedError:
+                except BlockedError as exc:
                     if blocked_count >= block_retries:
-                        self._blocked_until[host] = time.monotonic() + BLOCK_COOLDOWN_SECONDS
+                        self._blocked_until[host] = (time.monotonic() + BLOCK_COOLDOWN_SECONDS, exc.status)
                         raise
                     blocked_count += 1
                     backoff = 6.0 * blocked_count

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import re
@@ -147,44 +148,48 @@ class LinkedInSource(JobSource):
     def __init__(self, http: HttpClient) -> None:
         self.http = http
         self._next_search: dict[str, int] = {}
+        self._search_lock = asyncio.Lock()
 
     async def fetch(self, query: SearchQuery, window: timedelta) -> list[Job]:
+        # Several watches and /jobs can share this source. Advance a cursor only once per batch.
+        async with self._search_lock:
+            return await self._fetch_batch(query, window)
+
+    async def _fetch_batch(self, query: SearchQuery, window: timedelta) -> list[Job]:
         jobs: dict[str, Job] = {}
         now = utcnow()
-        blocked: BlockedError | None = None
+        failure: HttpError | None = None
         params_list = build_param_sets(query, window, capped=False)
         cap = len(params_list) if query.companies else MAX_REQUESTS_PER_FETCH
         rotating = len(params_list) > cap
         key = query.cache_key
         offset = self._next_search.get(key, 0) % max(1, len(params_list))
         selected = (params_list[offset:] + params_list[:offset])[:cap]
-        if rotating:
-            if len(self._next_search) >= 400 and key not in self._next_search:
-                self._next_search.pop(next(iter(self._next_search)))
-            # Reserve the batch before awaiting requests, including across concurrent searches.
-            self._next_search[key] = (offset + len(selected)) % len(params_list)
         catchup = timedelta(hours=24) if rotating else None
         completed = 0
         for params in selected:
             if catchup:
                 params = {**params, "f_TPR": "r86400"}
             try:
-                # LinkedIn answers a share of guest requests with a random 429, so retry before giving up.
-                html = await self.http.get_text(SEARCH_URL, params=params, block_retries=3)
-            except BlockedError as exc:
-                blocked = exc
+                html = await self.http.get_text(SEARCH_URL, params=params)
+            except HttpError as exc:
+                failure = exc
                 break
-            completed += 1
             for job in parse_search_html(html, now):
                 jobs.setdefault(job.job_id, job)
-        if blocked and not completed:
-            raise blocked
-        if blocked:
-            log.warning("linkedin: blocked part-way, using %d jobs from earlier requests", len(jobs))
-        if rotating or blocked:
+            completed += 1
+            if rotating:
+                if len(self._next_search) >= 400 and key not in self._next_search:
+                    self._next_search.pop(next(iter(self._next_search)))
+                self._next_search[key] = (offset + completed) % len(params_list)
+        if failure is not None and not completed:
+            raise failure
+        if rotating or failure is not None:
             detail = f"{completed}/{len(params_list)} searches covered"
-            if blocked:
-                detail += " (blocked part-way)"
+            if failure is not None:
+                reason = "blocked part-way" if isinstance(failure, BlockedError) else "request failed part-way"
+                detail += f" ({reason})"
+                log.warning("linkedin: %s, using %d jobs from earlier requests: %s", reason, len(jobs), failure)
             return SourceJobs(list(jobs.values()), detail, catchup=catchup)
         return list(jobs.values())
 
@@ -196,9 +201,7 @@ class LinkedInSource(JobSource):
         if not job.needs_detail:
             return job
         try:
-            html = await self.http.get_text(
-                DETAIL_URL.format(job_id=job.job_id), block_retries=2
-            )
+            html = await self.http.get_text(DETAIL_URL.format(job_id=job.job_id))
         except (BlockedError, HttpError) as exc:
             log.info("linkedin: could not enrich %s (%s); posting without years", job.job_id, exc)
             return replace(job, needs_detail=False)

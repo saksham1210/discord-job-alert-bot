@@ -78,3 +78,34 @@ def test_cached_empty_partial_poll_is_not_marked_fully_successful():
     assert store.status(source.name).partial == "skipped boards: example"
     assert store.status(source.name).last_ok_at is None
     assert run(poller.run_once()).partial == result.partial
+
+
+def test_linkedin_resumes_at_first_interrupted_search():
+    from jobbot.http import BlockedError
+
+    class FakeHttp:
+        def __init__(self):
+            self.requests = []
+            self.block = True
+
+        async def get_text(self, url, *, params):
+            self.requests.append(params["location"])
+            if self.block and len(self.requests) == 2:
+                raise BlockedError(url, 429, "HTTP 429")
+            return ""
+
+    http = FakeHttp()
+    source = LinkedInSource(http)
+    query = SearchQuery(
+        roles=("Software Engineer", "Backend Engineer"),
+        locations=("Bengaluru", "Hyderabad", "Pune"),
+        workplaces=("onsite",),
+    )
+    result = run(source.fetch(query, timedelta(hours=2)))
+    assert result.partial == "1/6 searches covered (blocked part-way)"
+    interrupted = http.requests[-1]
+
+    http.block = False
+    run(source.fetch(query, timedelta(hours=2)))
+    assert http.requests[2] == interrupted
+    assert http.requests[3] == "Pune"
