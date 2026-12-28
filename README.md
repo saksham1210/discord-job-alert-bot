@@ -102,7 +102,7 @@ as seen, and never sends e-mail.
 | --- | --- | --- |
 | LinkedIn | Public guest search plus the public job page for experience | yes (approximate, "20 minutes ago") |
 | LinkedIn India companies | Rotating company searches for scheduled India watches | yes (approximate) |
-| Instahyre | The public search the site itself uses, plus one detail request per new job for its experience range | **no** |
+| Instahyre (opt-in) | Legacy public search endpoint. The route currently returns HTTP 404 | **no** |
 | Remote OK | Public JSON feed | yes |
 | Himalayas | Public search API (role, country, seniority, newest first) | yes |
 | Jobicy | Public JSON feed (last 7 days) | yes |
@@ -128,15 +128,17 @@ Turn a source off by removing its name from `ENABLED_SOURCES`.
 
 Good to know:
 
-- **Instahyre shows no posting dates.** `/jobs` leaves it out unless you pass
-  `include_undated:True`, and labels its results "posting date not shown by site".
+- **Instahyre is off by default.** Its legacy public search route returned HTTP 404.
+  If you explicitly enabled it through `ENABLED_SOURCES`, remove `instahyre` from that list
+  to pause it. If available and explicitly enabled, its results are undated.
 - **LinkedIn does not filter experience or remote reliably.** Its public search ignores the
   work-type filter, so work type and years come from the title and from text the bot can read. A
   remote-only watch only gets LinkedIn jobs that say "remote". Other sources have real
   experience ranges or "N years" text.
-- **LinkedIn sometimes answers 429 at random.** The bot retries a few times with a growing pause,
-  keeps whatever it already collected, and only then treats the site as blocking it (a 15 minute
-  cool-down).
+- **LinkedIn can block or rate-limit public requests.** Regular search, India company search,
+  and detail lookups share a minimum five-second gap between requests. A 403 or 429 starts a
+  15-minute cooldown without an immediate retry. The bot keeps the listings it already read,
+  and rotated searches resume at the interrupted request.
 - **Sites sometimes block cloud/datacenter IPs** (HTTP 403/429). A blocked source is skipped and
   retried later, and the channel gets **one** short notice after 3 failed hourly runs. The other
   sources keep working. A home or residential connection is the most reliable.
@@ -264,7 +266,7 @@ include_undated:True`
 - Without `role`, it runs this channel's watches (active ones first).
 - Shows up to the newest **100** matches, in messages of 10. The reply starts with a `Searched:`
   line echoing the exact query that was run, so you can check it.
-- `private:True` shows the result only to you. `include_undated:True` also lists Instahyre.
+- `private:True` shows the result only to you. `include_undated:True` includes enabled undated sources.
 - One search per user every 30 seconds, and at most two searches at once across the bot.
 
 ### Limits
