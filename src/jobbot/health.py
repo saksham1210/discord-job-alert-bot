@@ -20,11 +20,18 @@ async def start_health_server(bot: "JobBot", port: int) -> web.AppRunner | None:
     async def health(_: web.Request) -> web.Response:
         ready = bot.is_ready()
         healthy = ready or (time.monotonic() - started) < STARTUP_GRACE_SECONDS
+        activity = bot.poll_activity
         body = {
             "status": "ok" if healthy else "unhealthy",
             "discord_ready": ready,
             "uptime_seconds": int(time.monotonic() - started),
             "db_statements_this_session": bot.store.ops,
+            "poll_activity": {
+                "active": True,
+                "kind": activity.kind,
+                "requests_started": activity.requests.started,
+                "requests_finished": activity.requests.finished,
+            } if activity is not None else {"active": False},
         }
         return web.json_response(body, status=200 if healthy else 503)
 

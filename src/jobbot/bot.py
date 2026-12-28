@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 import discord
 from discord import app_commands
@@ -12,7 +12,7 @@ from discord.ext import tasks
 from .commands import register_commands
 from .config import Settings
 from .emailer import BrevoEmailer
-from .http import HttpClient
+from .http import HttpClient, RequestCounts
 from .poller import Poller, RunReport
 from .publisher import DiscordPublisher
 from .service import JobService
@@ -21,6 +21,12 @@ from .store import Store
 log = logging.getLogger(__name__)
 
 STARTUP_DELAY_SECONDS = 30
+
+
+@dataclass(frozen=True, slots=True)
+class PollActivity:
+    kind: str
+    requests: RequestCounts
 
 
 class JobBot(discord.Client):
@@ -46,6 +52,7 @@ class JobBot(discord.Client):
         self.last_poll_ok = False
         self._closing = False
         self._poll_lock = asyncio.Lock()
+        self.poll_activity: PollActivity | None = None
         self._manual_poll_task: asyncio.Task[RunReport] | None = None
         self._poll_loop = tasks.loop(minutes=settings.poll_interval_minutes)(self._poll)
         self._poll_loop.before_loop(self._before_poll)
@@ -98,12 +105,16 @@ class JobBot(discord.Client):
 
     async def _run_poll(self, *, guild_id: int | None = None) -> RunReport:
         async with self._poll_lock:
-            try:
-                report = await self.poller.run_once(guild_id=guild_id)
-            except Exception:
-                if guild_id is not None:
-                    log.exception("manual poll failed")
-                raise
+            with self.web.track_poll_requests() as requests:
+                self.poll_activity = PollActivity("scheduled" if guild_id is None else "manual", requests)
+                try:
+                    report = await self.poller.run_once(guild_id=guild_id)
+                except Exception:
+                    if guild_id is not None:
+                        log.exception("manual poll failed")
+                    raise
+                finally:
+                    self.poll_activity = None
         # Keep the scheduled log prefix stable for older dashboard collectors.
         log.info(
             "%s done: %d watches, %d jobs posted, %d baselined, %d source errors, %d db statements "

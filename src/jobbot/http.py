@@ -8,6 +8,10 @@ import json
 import logging
 import time
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -35,6 +39,12 @@ class BlockedError(HttpError):
     """The site refused us (403/429) or we are cooling down after that."""
 
 
+@dataclass(slots=True)
+class RequestCounts:
+    started: int = 0
+    finished: int = 0
+
+
 class HttpClient:
     def __init__(self, *, min_delay: float = 2.0, timeout: float = 30.0) -> None:
         self.min_delay = min_delay
@@ -43,6 +53,16 @@ class HttpClient:
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._next_ok: dict[str, float] = defaultdict(float)
         self._blocked_until: dict[str, tuple[float, int | None]] = {}
+        self._poll_requests: ContextVar[RequestCounts | None] = ContextVar("poll_requests", default=None)
+
+    @contextmanager
+    def track_poll_requests(self) -> Iterator[RequestCounts]:
+        counts = RequestCounts()
+        token = self._poll_requests.set(counts)
+        try:
+            yield counts
+        finally:
+            self._poll_requests.reset(token)
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -177,19 +197,26 @@ class HttpClient:
             kwargs["json"] = json_body if json_body is not None else {}
         else:
             kwargs["params"] = params
-        async with request(url, **kwargs) as resp:
-            if resp.status in (403, 429):
-                raise BlockedError(url, resp.status, f"HTTP {resp.status}")
-            if resp.status >= 400:
-                raise HttpError(url, resp.status, f"HTTP {resp.status}")
-            chunks: list[bytes] = []
-            size = 0
-            async for chunk in resp.content.iter_chunked(64 * 1024):
-                size += len(chunk)
-                if size > MAX_BODY_BYTES:
-                    raise HttpError(url, None, "response too large")
-                chunks.append(chunk)
-            return b"".join(chunks)
+        counts = self._poll_requests.get()
+        if counts is not None:
+            counts.started += 1
+        try:
+            async with request(url, **kwargs) as resp:
+                if resp.status in (403, 429):
+                    raise BlockedError(url, resp.status, f"HTTP {resp.status}")
+                if resp.status >= 400:
+                    raise HttpError(url, resp.status, f"HTTP {resp.status}")
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    size += len(chunk)
+                    if size > MAX_BODY_BYTES:
+                        raise HttpError(url, None, "response too large")
+                    chunks.append(chunk)
+                return b"".join(chunks)
+        finally:
+            if counts is not None:
+                counts.finished += 1
 
     async def get_text(self, url: str, **kwargs: Any) -> str:
         return (await self.get_bytes(url, **kwargs)).decode("utf-8", errors="replace")
