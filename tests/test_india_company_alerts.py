@@ -73,14 +73,14 @@ def test_scheduled_rotation_covers_29_companies_and_shares_requests():
     with patch("jobbot.sources.linkedin.utcnow", return_value=NOW):
         first = run(service.collect(software, windows, now=NOW))
         second = run(service.collect(backend, windows, now=NOW))
-        assert first.partial == second.partial == {source.name: "8/29 companies checked this poll"}
-        assert len(http.requests) == 8
-        for _ in range(3):
+        assert first.partial == second.partial == {source.name: "2/29 companies checked this poll"}
+        assert len(http.requests) == 2
+        for _ in range(14):
             run(source.fetch(source.poll_query, timedelta(hours=2)))
     assert [params["keywords"] for params in http.requests[:29]] == [
         f"{name} software engineer" for name in names
     ]
-    assert all(params["geoId"] == "102713980" and params["f_TPR"] == "r86400" for params in http.requests)
+    assert all(params["geoId"] == "102713980" and params["f_TPR"] == "r172800" for params in http.requests)
 
 
 def test_poll_posts_only_recent_india_software_jobs_for_the_employer():
@@ -112,5 +112,5 @@ def test_rotation_resumes_at_company_interrupted_by_a_block():
     http.blocked = None
     run(source.fetch(source.poll_query, timedelta(hours=2)))
     assert [params["keywords"] for params in http.requests[2:]] == [
-        "Microsoft software engineer", "Amazon software engineer", "Google software engineer",
+        "Microsoft software engineer", "Amazon software engineer",
     ]

@@ -2,7 +2,7 @@ import pytest
 
 from conftest import run
 from jobbot import http as http_module
-from jobbot.http import BlockedError, HttpClient
+from jobbot.http import BlockedError, HttpClient, HttpError, RequestBudgetError
 
 
 @pytest.fixture(autouse=True)
@@ -71,3 +71,60 @@ def test_linkedin_search_and_detail_share_host_pacing_and_cooldown(monkeypatch):
     assert skipped.value.status == 403
     assert calls == [search, detail]
     assert pauses == [pytest.approx(5, abs=0.25)]
+
+
+@pytest.mark.parametrize("retry_after", ["7200", "Thu, 01 Jan 1970 02:00:00 GMT"])
+def test_retry_after_defers_both_linkedin_sources_until_server_deadline(monkeypatch, retry_after):
+    now = 100.0
+    monkeypatch.setattr(http_module.time, "monotonic", lambda: now)
+    monkeypatch.setattr(http_module.time, "time", lambda: 0)
+    error = BlockedError("u", 429, "HTTP 429", retry_after=retry_after)
+    client, calls = make_client([error, b"ok"])
+    company = "https://www.linkedin.com/jobs-guest/jobs/api/search?keywords=company"
+    watch = "https://www.linkedin.com/jobs-guest/jobs/api/search?keywords=engineer"
+
+    with pytest.raises(BlockedError):
+        run(client.get_bytes(company, block_retries=3))
+    now += 7199
+    with pytest.raises(BlockedError):
+        run(client.get_bytes(watch))
+    assert calls == [company]
+
+    now += 1
+    assert run(client.get_bytes(watch)) == b"ok"
+    assert calls == [company, watch]
+
+
+def test_invalid_retry_after_uses_existing_cooldown():
+    error = BlockedError("u", 429, "HTTP 429", retry_after="later")
+    client, calls = make_client([error])
+    with pytest.raises(BlockedError):
+        run(client.get_bytes("https://x.test/a"))
+    with pytest.raises(BlockedError):
+        run(client.get_bytes("https://x.test/b"))
+    assert calls == ["https://x.test/a"]
+
+
+def test_linkedin_budget_counts_retries_and_keeps_a_separate_detail_slot(monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(http_module.time, "monotonic", lambda: now)
+    client, calls = make_client([HttpError("u", 503, "HTTP 503")] + [b"ok"] * 9)
+    search = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
+    detail = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/1"
+    other = "https://boards.example/jobs"
+
+    for params in ({"keywords": "Employer"}, {"keywords": "Engineer"}) * 2:
+        assert run(client.get_bytes(search, params=params)) == b"ok"
+    assert run(client.get_bytes(search)) == b"ok"
+    assert calls == [search] * 6
+    with pytest.raises(RequestBudgetError):
+        run(client.get_bytes(search))
+
+    assert run(client.get_bytes(detail)) == b"ok"
+    with pytest.raises(RequestBudgetError):
+        run(client.get_bytes(detail))
+    assert run(client.get_bytes(other)) == b"ok"
+
+    now += 3600
+    assert run(client.get_bytes(search)) == b"ok"
+    assert run(client.get_bytes(detail)) == b"ok"

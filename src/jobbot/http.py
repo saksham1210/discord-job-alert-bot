@@ -7,11 +7,12 @@ import asyncio
 import json
 import logging
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -25,6 +26,9 @@ DEFAULT_USER_AGENT = (
 )
 BLOCK_COOLDOWN_SECONDS = 15 * 60
 LINKEDIN_MIN_DELAY_SECONDS = 5.0
+LINKEDIN_REQUEST_WINDOW_SECONDS = 60 * 60
+LINKEDIN_SEARCH_LIMIT = 6
+LINKEDIN_DETAIL_LIMIT = 1
 MAX_BODY_BYTES = 40 * 1024 * 1024
 
 
@@ -37,6 +41,27 @@ class HttpError(Exception):
 
 class BlockedError(HttpError):
     """The site refused us (403/429) or we are cooling down after that."""
+
+    def __init__(
+        self, url: str, status: int | None, message: str, *, retry_after: str | None = None,
+    ) -> None:
+        super().__init__(url, status, message)
+        self.retry_after = retry_after
+
+    def retry_after_seconds(self) -> float | None:
+        if self.retry_after is None:
+            return None
+        value = self.retry_after.strip()
+        try:
+            if value.isascii() and value.isdecimal():
+                return float(int(value))
+            return max(0, parsedate_to_datetime(value).timestamp() - time.time())
+        except (ValueError, TypeError, OverflowError, OSError):
+            return None
+
+
+class RequestBudgetError(HttpError):
+    """A local request budget is exhausted."""
 
 
 @dataclass(slots=True)
@@ -52,6 +77,8 @@ class HttpClient:
         self._session: aiohttp.ClientSession | None = None
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._next_ok: dict[str, float] = defaultdict(float)
+        self._linkedin_searches: deque[float] = deque()
+        self._linkedin_details: deque[float] = deque()
         self._blocked_until: dict[str, tuple[float, int | None]] = {}
         self._poll_requests: ContextVar[RequestCounts | None] = ContextVar("poll_requests", default=None)
 
@@ -79,6 +106,20 @@ class HttpClient:
         if self._session and not self._session.closed:
             await self._session.close()
 
+    def _reserve_linkedin_request(self, url: str, endpoint: str) -> None:
+        if endpoint.startswith("/jobs-guest/jobs/api/jobPosting/"):
+            requests = self._linkedin_details
+            limit = LINKEDIN_DETAIL_LIMIT
+        else:
+            requests = self._linkedin_searches
+            limit = LINKEDIN_SEARCH_LIMIT
+        now = time.monotonic()
+        while requests and requests[0] <= now - LINKEDIN_REQUEST_WINDOW_SECONDS:
+            requests.popleft()
+        if len(requests) >= limit:
+            raise RequestBudgetError(url, None, "LinkedIn hourly request budget reached")
+        requests.append(now)
+
     async def get_bytes(
         self,
         url: str,
@@ -91,7 +132,8 @@ class HttpClient:
     ) -> bytes:
         """`block_retries`: how many times to retry a 403/429 (with a growing pause) before
         treating the site as blocking us. Some sites answer a share of requests with 429 at random."""
-        host = urlsplit(url).netloc
+        parsed = urlsplit(url)
+        host = parsed.netloc
         wait_after = self.min_delay if delay is None else delay
         if host == "www.linkedin.com":
             wait_after = max(wait_after, self.min_delay, LINKEDIN_MIN_DELAY_SECONDS)
@@ -107,11 +149,15 @@ class HttpClient:
                 pause = self._next_ok[host] - time.monotonic()
                 if pause > 0:
                     await asyncio.sleep(pause)
+                if host == "www.linkedin.com":
+                    self._reserve_linkedin_request(url, parsed.path)
                 try:
                     return await self._request(url, params, headers, method="GET")
                 except BlockedError as exc:
-                    if blocked_count >= block_retries:
-                        self._blocked_until[host] = (time.monotonic() + BLOCK_COOLDOWN_SECONDS, exc.status)
+                    retry_after = exc.retry_after_seconds()
+                    if retry_after is not None or blocked_count >= block_retries:
+                        cooldown = max(BLOCK_COOLDOWN_SECONDS, retry_after or 0)
+                        self._blocked_until[host] = (time.monotonic() + cooldown, exc.status)
                         raise
                     blocked_count += 1
                     backoff = 6.0 * blocked_count
@@ -159,8 +205,10 @@ class HttpClient:
                         url, None, headers, method="POST", json_body=json_body
                     )
                 except BlockedError as exc:
-                    if blocked_count >= block_retries:
-                        self._blocked_until[host] = (time.monotonic() + BLOCK_COOLDOWN_SECONDS, exc.status)
+                    retry_after = exc.retry_after_seconds()
+                    if retry_after is not None or blocked_count >= block_retries:
+                        cooldown = max(BLOCK_COOLDOWN_SECONDS, retry_after or 0)
+                        self._blocked_until[host] = (time.monotonic() + cooldown, exc.status)
                         raise
                     blocked_count += 1
                     backoff = 6.0 * blocked_count
@@ -203,7 +251,10 @@ class HttpClient:
         try:
             async with request(url, **kwargs) as resp:
                 if resp.status in (403, 429):
-                    raise BlockedError(url, resp.status, f"HTTP {resp.status}")
+                    raise BlockedError(
+                        url, resp.status, f"HTTP {resp.status}",
+                        retry_after=resp.headers.get("Retry-After"),
+                    )
                 if resp.status >= 400:
                     raise HttpError(url, resp.status, f"HTTP {resp.status}")
                 chunks: list[bytes] = []

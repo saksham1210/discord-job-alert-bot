@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 
 from ..companies import job_in_companies
 from ..filters import is_india, location_mentions, parse_experience, role_matches
-from ..http import BlockedError, HttpClient, HttpError
+from ..http import BlockedError, HttpClient, HttpError, RequestBudgetError
 from ..models import HYBRID, ONSITE, REMOTE, Job, SearchQuery
 from ..util import clean, parse_relative_time, utcnow
 from .base import JobSource, SourceError, SourceJobs
@@ -160,7 +160,7 @@ class LinkedInSource(JobSource):
         now = utcnow()
         failure: HttpError | None = None
         params_list = build_param_sets(query, window, capped=False)
-        cap = len(params_list) if query.companies else MAX_REQUESTS_PER_FETCH
+        cap = MAX_REQUESTS_PER_FETCH
         rotating = len(params_list) > cap
         key = query.cache_key
         offset = self._next_search.get(key, 0) % max(1, len(params_list))
@@ -178,10 +178,16 @@ class LinkedInSource(JobSource):
             for job in parse_search_html(html, now):
                 jobs.setdefault(job.job_id, job)
             completed += 1
-            if rotating:
+            if len(params_list) > 1:
                 if len(self._next_search) >= 400 and key not in self._next_search:
                     self._next_search.pop(next(iter(self._next_search)))
                 self._next_search[key] = (offset + completed) % len(params_list)
+        if isinstance(failure, RequestBudgetError):
+            return SourceJobs(
+                list(jobs.values()),
+                f"{completed}/{len(params_list)} searches covered (hourly request budget reached)",
+                catchup=catchup,
+            )
         if failure is not None and not completed:
             raise failure
         if rotating or failure is not None:
@@ -211,7 +217,9 @@ class LinkedInSource(JobSource):
         return replace(job, yoe_min=exp[0], yoe_max=exp[1], needs_detail=False)
 
 
+_COMPANY_REQUESTS_PER_POLL = 2
 _COMPANY_LOOKBACK = timedelta(hours=24)
+_COMPANY_ROTATION_LOOKBACK = timedelta(hours=48)
 _COMPANY_ALIASES = {
     "Amazon": ("Amazon Web Services", "AWS"),
     "Booking.com": ("Booking Holdings",),
@@ -245,13 +253,15 @@ class LinkedInCompanySource(JobSource):
         completed = 0
         unavailable = 0
         blocked: BlockedError | None = None
-        for _ in range(min(size, MAX_COMPANY_REQUESTS)):
+        budget_reached = False
+        lookback = _COMPANY_ROTATION_LOOKBACK if size > 24 else _COMPANY_LOOKBACK
+        for _ in range(min(size, _COMPANY_REQUESTS_PER_POLL)):
             company = self.companies[self._next_company]
             params = {
                 "keywords": f"{company} software engineer",
                 "location": "India",
                 "geoId": INDIA_GEO_ID,
-                "f_TPR": f"r{int(_COMPANY_LOOKBACK.total_seconds())}",
+                "f_TPR": f"r{int(lookback.total_seconds())}",
                 "start": "0",
             }
             try:
@@ -259,6 +269,9 @@ class LinkedInCompanySource(JobSource):
             except BlockedError as exc:
                 # The shared HTTP client is cooling down for this host. Start here next time.
                 blocked = exc
+                break
+            except RequestBudgetError:
+                budget_reached = True
                 break
             except HttpError as exc:
                 unavailable += 1
@@ -289,4 +302,6 @@ class LinkedInCompanySource(JobSource):
                 detail += f"; {unavailable} failed"
             if blocked:
                 detail += "; stopped after a block"
-        return SourceJobs(list(jobs.values()), detail, catchup=_COMPANY_LOOKBACK)
+            if budget_reached:
+                detail += "; hourly request budget reached"
+        return SourceJobs(list(jobs.values()), detail, catchup=lookback)

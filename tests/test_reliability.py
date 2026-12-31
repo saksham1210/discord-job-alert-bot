@@ -109,3 +109,33 @@ def test_linkedin_resumes_at_first_interrupted_search():
     run(source.fetch(query, timedelta(hours=2)))
     assert http.requests[2] == interrupted
     assert http.requests[3] == "Pune"
+
+
+def test_exhausted_linkedin_budget_is_partial_and_keeps_search_position():
+    from jobbot.http import RequestBudgetError
+
+    class FakeHttp:
+        def __init__(self):
+            self.requests = []
+            self.limited = True
+
+        async def get_text(self, url, *, params):
+            if self.limited and self.requests:
+                raise RequestBudgetError(url, None, "hourly request budget reached")
+            self.requests.append(params["keywords"])
+            return ""
+
+    http = FakeHttp()
+    source = LinkedInSource(http)
+    query = SearchQuery(roles=("Software Engineer", "Backend Engineer"),
+                        locations=("Bengaluru",), workplaces=("onsite",))
+    window = timedelta(hours=2)
+    assert run(source.fetch(query, window)).partial == (
+        "1/2 searches covered (hourly request budget reached)"
+    )
+    assert run(source.fetch(query, window)).partial == (
+        "0/2 searches covered (hourly request budget reached)"
+    )
+    http.limited = False
+    run(source.fetch(query, window))
+    assert http.requests == ["Software Engineer", "Backend Engineer", "Software Engineer"]
