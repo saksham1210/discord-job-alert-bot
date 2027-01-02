@@ -31,6 +31,9 @@ def build_sources(
 
     factories = {
         "linkedin": lambda: LinkedInSource(http),
+        "linkedin_india_companies": lambda: LinkedInCompanySource(
+            http, companies["linkedin_india_companies"]
+        ),
         "instahyre": lambda: InstahyreSource(http),
         "remoteok": lambda: RemoteOKSource(http),
         "himalayas": lambda: HimalayasSource(http),
@@ -50,6 +53,10 @@ def build_sources(
         if factory is None:
             log.warning("unknown source %r in ENABLED_SOURCES, ignoring", name)
             continue
+        if name == "linkedin_india_companies" and (
+            "linkedin" not in enabled or not companies.get(name)
+        ):
+            continue
         if name in _BOARD_ATS:
             if name == "workday":
                 if not workday_boards:
@@ -59,6 +66,4 @@ def build_sources(
                 log.info("source %s has no companies configured, skipping", name)
                 continue
         sources.append(factory())
-        if name == "linkedin" and companies.get("linkedin_india_companies"):
-            sources.append(LinkedInCompanySource(http, companies["linkedin_india_companies"]))
     return sources

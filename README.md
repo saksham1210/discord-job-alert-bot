@@ -39,8 +39,8 @@ a Postgres connection string, and (optionally) a Brevo key for e-mail.
 - **Company watchlist.** `/companywatch add` follows specific companies (e.g. Google, Stripe). Each
   company watch has its own filters and sends only the matching jobs, by e-mail, Discord, or both.
 - **Job sources** include public job searches, remote feeds and direct company career boards.
-- **India company alerts.** Scheduled watches also search public LinkedIn listings for employers
-  in `companies.json` that have no configured direct feed.
+- **India company alerts.** Regular LinkedIn watches search across employers. A separate
+  employer rotation is available as an opt-in source.
 - **Survives restarts.** Watches and "already posted" memory live in Postgres.
 - **Polite and cheap.** Rate-limited, cached, and built around a free Postgres plan.
 
@@ -153,22 +153,17 @@ include a careers link, a reported compensation figure, and a direct board refer
 compensation can include stock and bonuses. Alerts use the watch's role, location, experience
 and work-type filters. The compensation figures and `job_search_bookmarks` are reference data.
 
-Employers without a direct board reference are searched through public LinkedIn listings. This
-includes Google, Microsoft, Amazon and Apple. Keep `linkedin` in `ENABLED_SOURCES` and use a
-regular India channel watch. An existing matching watch already receives these results.
-
-In the Discord channel where you want alerts, use:
+With `linkedin` enabled, a regular India watch searches public LinkedIn listings by role and
+location across employers.
 
 ```text
 /watch add role:software engineer location:India yoe_min:3
 ```
 
-The bot shares one batch across matching watches, checks up to eight employers per scheduled
-poll, and searches the previous 24 hours for each employer. With the bundled 29 employers,
-a full rotation takes four successful polls. Coverage depends on public LinkedIn listings and
-can be incomplete when LinkedIn limits requests. The rotation starts over after a bot restart.
-This rotation runs with scheduled watches. The manual `/jobs` command and explicit
-`/companywatch` searches keep their own search behavior.
+To enable the separate employer rotation, add `linkedin_india_companies` to `ENABLED_SOURCES`
+alongside `linkedin`. The rotation searches LinkedIn for employers without a direct board
+reference. Scheduled watches share the company batch. The rotation starts over after a bot
+restart. Manual `/jobs` searches and explicit `/companywatch` searches use their own queries.
 
 Use `/botstatus` to see the **LinkedIn India companies** coverage count. A partial count is
 expected while the rotation is in progress. Pi Health shows the same coverage and pending
@@ -535,7 +530,7 @@ variables win over `.env`.
 | `COMPANIES_FILE` | `companies.json` | Direct job boards and the India employer list |
 | `POLL_INTERVAL_MINUTES` | `60` | How often the bot looks for new jobs (minimum 15) |
 | `HTTP_MIN_DELAY_SECONDS` | `2` | Minimum delay between two requests to the same site (minimum 0.5) |
-| `ENABLED_SOURCES` | all standard sources | Comma-separated source names. `linkedin` also enables scheduled India company searches when employers without direct boards are configured |
+| `ENABLED_SOURCES` | all standard sources | Comma-separated source names. Add `linkedin_india_companies` alongside `linkedin` to opt in to the scheduled employer rotation |
 | `PORT` | `8080` | Health endpoint port. `0` disables it |
 | `LOG_LEVEL` | `INFO` | Python log level |
 | `BREVO_API_KEY` | empty | Brevo API key (`xkeysib-...`). Empty = e-mail off |

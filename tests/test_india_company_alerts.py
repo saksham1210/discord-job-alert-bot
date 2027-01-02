@@ -39,7 +39,7 @@ class CompanySearchHttp:
         return self.responses.get(company, "")
 
 
-def test_config_registers_only_employers_without_direct_feeds(tmp_path):
+def test_india_company_source_requires_explicit_opt_in_and_linkedin(tmp_path):
     config = tmp_path / "companies.json"
     config.write_text(json.dumps({
         "india_high_compensation": {"companies": {
@@ -51,9 +51,13 @@ def test_config_registers_only_employers_without_direct_feeds(tmp_path):
     }))
     companies = load_companies(config)
     assert companies["linkedin_india_companies"] == ["Google", "Apple"]
-    assert [s.name for s in build_sources(CompanySearchHttp(), ["linkedin"], companies)] == [
+    http = CompanySearchHttp()
+    assert [s.name for s in build_sources(http, ["linkedin"], companies)] == ["linkedin"]
+    assert build_sources(http, ["linkedin_india_companies"], companies) == []
+    assert [s.name for s in build_sources(http, ["linkedin", "linkedin_india_companies"], companies)] == [
         "linkedin", "linkedin_india_companies",
     ]
+    assert [s.name for s in build_sources(http, ["linkedin", "linkedin_india_companies"], {})] == ["linkedin"]
     assert [s.name for s in build_sources(CompanySearchHttp(), ["greenhouse"], companies)] == ["greenhouse"]
 
 
